@@ -32,6 +32,7 @@
 |-----------|------|--------|
 | 2026-07-01 | Pre-flight | Clean git; docs read; no Swift sources yet |
 | 2026-07-01 | Phase 1 complete | 22 tests pass; three-column shell runnable |
+| 2026-07-01 | Phase 1 polish | SHOULD-FIX: adaptive theme, sidebar IA, panel width, sandbox flags, placeholder banners |
 
 ---
 

@@ -8,7 +8,8 @@ struct GrokAgentManagerApp: App {
         WindowGroup {
             MainWindowView()
                 .environment(appState)
-                .preferredColorScheme(.dark)
+            // Phase 4: inject SwiftData modelContainer from PersistenceController
+            // Phase 8: run initial GrokAuthService.checkAuth() and mirror into appState.authState
         }
         .defaultSize(width: 1200, height: 800)
     }

@@ -3,6 +3,11 @@ import SwiftUI
 struct ChatView: View {
     var body: some View {
         VStack(spacing: 0) {
+            PlaceholderBanner(
+                phase: "Phase 3",
+                detail: "Headless chat and streaming arrive in the next build phase."
+            )
+
             header
 
             Divider()
@@ -79,5 +84,6 @@ struct ChatView: View {
                 .foregroundStyle(AppColors.accent.opacity(0.4))
         }
         .padding(16)
+        .allowsHitTesting(false)
     }
 }

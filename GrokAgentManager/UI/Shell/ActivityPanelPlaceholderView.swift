@@ -2,28 +2,35 @@ import SwiftUI
 
 struct ActivityPanelPlaceholderView: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            panelSection(
-                title: "Activity",
-                symbol: "wrench.and.screwdriver",
-                detail: "Tool calls will stream here during agent turns."
+        VStack(spacing: 0) {
+            PlaceholderBanner(
+                phase: "Phase 6",
+                detail: "Live tool calls, thinking, and plan UI arrive with ACP integration."
             )
 
-            panelSection(
-                title: "Thinking",
-                symbol: "brain.head.profile",
-                detail: "Reasoning chunks appear while Grok works."
-            )
+            VStack(alignment: .leading, spacing: 16) {
+                panelSection(
+                    title: "Activity",
+                    symbol: "wrench.and.screwdriver",
+                    detail: "Tool calls will stream here during agent turns."
+                )
 
-            panelSection(
-                title: "Plan",
-                symbol: "checklist",
-                detail: "Task checklist from plan events."
-            )
+                panelSection(
+                    title: "Thinking",
+                    symbol: "brain.head.profile",
+                    detail: "Reasoning chunks appear while Grok works."
+                )
 
-            Spacer()
+                panelSection(
+                    title: "Plan",
+                    symbol: "checklist",
+                    detail: "Task checklist from plan events."
+                )
+
+                Spacer()
+            }
+            .padding(16)
         }
-        .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AppColors.cardBackground)
     }

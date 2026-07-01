@@ -12,7 +12,7 @@ struct MainWindowView: View {
                 .navigationSplitViewColumnWidth(min: 400, ideal: 600)
         } detail: {
             ActivityPanelPlaceholderView()
-                .navigationSplitViewColumnWidth(min: 200, ideal: 300, max: 340)
+                .navigationSplitViewColumnWidth(min: 280, ideal: 300, max: 340)
         }
         .background(AppColors.background)
     }
