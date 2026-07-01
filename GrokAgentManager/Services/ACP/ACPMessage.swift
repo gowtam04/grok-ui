@@ -306,3 +306,50 @@ enum ACPNotificationEvent: Equatable {
     case sessionUpdate(SessionUpdateNotification)
     case other(method: String)
 }
+
+// MARK: - Permission requests (incoming from agent)
+
+struct PermissionOption: Codable, Equatable {
+    let optionId: String
+    let name: String
+    let kind: String
+}
+
+struct RequestPermissionToolCall: Codable, Equatable {
+    let toolCallId: String?
+    let tool: String?
+    let title: String?
+}
+
+struct RequestPermissionParams: Codable, Equatable {
+    let sessionId: String
+    let toolCall: RequestPermissionToolCall
+    let options: [PermissionOption]
+}
+
+struct RequestPermissionOutcome: Codable, Equatable {
+    let outcome: String
+    let optionId: String?
+
+    static func selected(optionId: String) -> RequestPermissionOutcome {
+        RequestPermissionOutcome(outcome: "selected", optionId: optionId)
+    }
+
+    static let cancelled = RequestPermissionOutcome(outcome: "cancelled", optionId: nil)
+}
+
+struct RequestPermissionResult: Codable, Equatable {
+    let outcome: RequestPermissionOutcome
+}
+
+struct ACPJSONRPCResultResponse<R: Codable>: Encodable where R: Equatable {
+    let jsonrpc: String
+    let id: ACPJSONRPCID
+    let result: R
+
+    init(id: ACPJSONRPCID, result: R) {
+        self.jsonrpc = "2.0"
+        self.id = id
+        self.result = result
+    }
+}

@@ -3,8 +3,14 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(AgentStore.self) private var agentStore
+    @Environment(AppRuntimeCoordinator.self) private var runtimeCoordinator
+    @Environment(\.grokAuthService) private var authService
 
     @State private var viewModel: SettingsViewModel?
+    @State private var authActionInProgress = false
+    @State private var authActionError: String?
+    @State private var isAdvancedExpanded = false
 
     var body: some View {
         ScrollView {
@@ -16,6 +22,10 @@ struct SettingsView: View {
                 authSection
 
                 defaultsSection
+
+                agentBehaviorSection
+
+                advancedSection
             }
             .padding(.horizontal, 32)
             .padding(.vertical, 28)
@@ -28,9 +38,16 @@ struct SettingsView: View {
                 viewModel = SettingsViewModel(
                     settingsStore: settingsStore,
                     onGrokResolved: { url, version in
-                        appState.resolvedGrokPath = url
-                        appState.grokFound = url != nil
-                        appState.grokVersion = version
+                        Task {
+                            await runtimeCoordinator.applyGrokResolved(
+                                url: url,
+                                version: version,
+                                settingsStore: settingsStore,
+                                appState: appState,
+                                agentStore: agentStore,
+                                authService: authService
+                            )
+                        }
                     }
                 )
             }
@@ -157,52 +174,364 @@ struct SettingsView: View {
 
     private var authSection: some View {
         SettingsSectionCard(title: "Authentication", icon: "person.badge.key") {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Login status")
-                        .font(AppTypography.caption())
-                        .foregroundStyle(AppColors.secondaryText)
-                    Text("Unknown")
-                        .font(AppTypography.body())
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Login status")
+                            .font(AppTypography.caption())
+                            .foregroundStyle(AppColors.secondaryText)
+                        Text(authStatusTitle)
+                            .font(AppTypography.body())
+                    }
+
+                    Spacer()
+
+                    authStatusBadge
                 }
 
-                Spacer()
+                if let authActionError {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text(authActionError)
+                            .font(AppTypography.caption())
+                            .foregroundStyle(AppColors.secondaryText)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.orange.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
 
-                Label("Unknown", systemImage: "questionmark.circle")
-                    .font(AppTypography.callout())
-                    .foregroundStyle(AppColors.secondaryText)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(AppColors.codeBackground)
-                    .clipShape(Capsule())
+                HStack(spacing: 12) {
+                    if isAuthenticated {
+                        Button {
+                            Task { await signOut() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if authActionInProgress {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                        .scaleEffect(0.75)
+                                }
+                                Text(authActionInProgress ? "Signing out…" : "Sign Out")
+                            }
+                        }
+                        .buttonStyle(SettingsSecondaryButtonStyle())
+                        .disabled(authActionInProgress || !appState.grokFound)
+                    } else {
+                        Button {
+                            Task { await signIn() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if authActionInProgress {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                        .scaleEffect(0.75)
+                                }
+                                Text(authActionInProgress ? "Waiting for browser…" : "Sign In")
+                            }
+                        }
+                        .buttonStyle(SettingsPrimaryButtonStyle())
+                        .disabled(authActionInProgress || !appState.grokFound)
+                    }
+
+                    Button {
+                        Task { await refreshAuthState() }
+                    } label: {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(SettingsSecondaryButtonStyle())
+                    .disabled(authActionInProgress || !appState.grokFound)
+                }
             }
         }
     }
 
+    @ViewBuilder
+    private var authStatusBadge: some View {
+        switch appState.authState {
+        case .authenticated:
+            Label("Signed in", systemImage: "checkmark.circle.fill")
+                .font(AppTypography.callout())
+                .foregroundStyle(Color.green.opacity(0.9))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.green.opacity(0.12))
+                .clipShape(Capsule())
+        case .notAuthenticated:
+            Label("Not signed in", systemImage: "person.crop.circle.badge.xmark")
+                .font(AppTypography.callout())
+                .foregroundStyle(Color.orange.opacity(0.9))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.orange.opacity(0.12))
+                .clipShape(Capsule())
+        case .checking:
+            Label("Checking…", systemImage: "arrow.triangle.2.circlepath")
+                .font(AppTypography.callout())
+                .foregroundStyle(AppColors.accent)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(AppColors.accent.opacity(0.12))
+                .clipShape(Capsule())
+        case .error:
+            Label("Error", systemImage: "exclamationmark.triangle.fill")
+                .font(AppTypography.callout())
+                .foregroundStyle(.red.opacity(0.9))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.red.opacity(0.12))
+                .clipShape(Capsule())
+        case .unknown:
+            Label("Unknown", systemImage: "questionmark.circle")
+                .font(AppTypography.callout())
+                .foregroundStyle(AppColors.secondaryText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(AppColors.codeBackground)
+                .clipShape(Capsule())
+        }
+    }
+
+    private var authStatusTitle: String {
+        switch appState.authState {
+        case .authenticated(let version):
+            return version
+        case .notAuthenticated:
+            return "Sign in to use Grok chat"
+        case .checking:
+            return "Checking authentication…"
+        case .error(let message):
+            return message
+        case .unknown:
+            return "Unknown"
+        }
+    }
+
+    private var isAuthenticated: Bool {
+        if case .authenticated = appState.authState { return true }
+        return false
+    }
+
     // MARK: - Defaults
 
+    @ViewBuilder
     private var defaultsSection: some View {
-        SettingsSectionCard(title: "Defaults", icon: "slider.horizontal.3") {
-            VStack(spacing: 14) {
-                SettingsReadOnlyRow(
-                    label: "Working directory",
-                    value: settingsStore.settings.defaultCwd,
-                    monospaced: true
-                )
+        if let viewModel {
+            SettingsSectionCard(title: "Defaults", icon: "slider.horizontal.3") {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Default project folder")
+                            .font(AppTypography.caption())
+                            .foregroundStyle(AppColors.secondaryText)
+                            .textCase(.uppercase)
+                            .tracking(0.6)
 
-                Divider()
-                    .overlay(AppColors.separator)
+                        HStack(spacing: 10) {
+                            Text(viewModel.defaultCwd)
+                                .font(AppTypography.mono(12))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(AppColors.codeBackground)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(AppColors.separator, lineWidth: 1)
+                                }
 
-                SettingsReadOnlyRow(
-                    label: "Model",
-                    value: settingsStore.settings.defaultModel,
-                    monospaced: true
-                )
+                            Button("Browse…") {
+                                viewModel.browseForDefaultCwd()
+                            }
+                            .buttonStyle(SettingsSecondaryButtonStyle())
+                        }
 
-                Text("Editable in a later phase.")
-                    .font(AppTypography.caption())
-                    .foregroundStyle(AppColors.secondaryText.opacity(0.7))
+                        Text("Pre-fills the working directory for new sessions.")
+                            .font(AppTypography.caption())
+                            .foregroundStyle(AppColors.secondaryText.opacity(0.8))
+                    }
+
+                    Divider()
+                        .overlay(AppColors.separator)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Default model")
+                                .font(AppTypography.caption())
+                                .foregroundStyle(AppColors.secondaryText)
+                                .textCase(.uppercase)
+                                .tracking(0.6)
+
+                            Spacer()
+
+                            if viewModel.isLoadingModels {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .scaleEffect(0.75)
+                            } else {
+                                Button {
+                                    Task {
+                                        await viewModel.refreshModels(grokURL: appState.resolvedGrokPath)
+                                    }
+                                } label: {
+                                    Label("Refresh", systemImage: "arrow.clockwise")
+                                        .font(AppTypography.caption())
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(AppColors.accent)
+                                .disabled(!appState.grokFound)
+                            }
+                        }
+
+                        Picker("Default model", selection: Bindable(viewModel).defaultModel) {
+                            ForEach(viewModel.availableModels, id: \.self) { model in
+                                Text(model).tag(model)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(AppColors.codeBackground)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(AppColors.separator, lineWidth: 1)
+                        }
+                        .disabled(viewModel.availableModels.isEmpty)
+
+                        if let modelsLoadError = viewModel.modelsLoadError {
+                            Text(modelsLoadError)
+                                .font(AppTypography.caption())
+                                .foregroundStyle(.orange)
+                        } else {
+                            Text("Loaded from grok models. Applies to new sessions only.")
+                                .font(AppTypography.caption())
+                                .foregroundStyle(AppColors.secondaryText.opacity(0.8))
+                        }
+                    }
+                }
             }
+        }
+    }
+
+    // MARK: - Agent Behavior
+
+    @ViewBuilder
+    private var agentBehaviorSection: some View {
+        if let viewModel {
+            SettingsSectionCard(title: "Agent Behavior", icon: "wand.and.stars") {
+                VStack(alignment: .leading, spacing: 14) {
+                    SettingsToggleRow(
+                        title: "Auto-approve tools",
+                        subtitle: "Pass --always-approve to grok. Disable to approve each tool call.",
+                        isOn: Bindable(viewModel).autoApprove
+                    )
+                    .onChange(of: viewModel.autoApprove) { _, newValue in
+                        runtimeCoordinator.sessionDependencies.syncSettings(settingsStore.settings)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Advanced
+
+    @ViewBuilder
+    private var advancedSection: some View {
+        if let viewModel {
+            SettingsSectionCard(title: "Advanced", icon: "gearshape.2") {
+                DisclosureGroup(isExpanded: $isAdvancedExpanded) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        SettingsToggleRow(
+                            title: "Use ACP stdio",
+                            subtitle: "When off, falls back to headless streaming-json mode.",
+                            isOn: Bindable(viewModel).useACP
+                        )
+
+                        Divider()
+                            .overlay(AppColors.separator)
+
+                        SettingsToggleRow(
+                            title: "Debug logging",
+                            subtitle: "Print grok subprocess stdout/stderr to the Xcode console.",
+                            isOn: Bindable(viewModel).debugLogging
+                        )
+
+                        Text("Transport and logging changes take effect on the next session.")
+                            .font(AppTypography.caption())
+                            .foregroundStyle(AppColors.secondaryText.opacity(0.75))
+                    }
+                    .padding(.top, 8)
+                } label: {
+                    Text("Show transport and logging options")
+                        .font(AppTypography.callout())
+                        .foregroundStyle(AppColors.secondaryText)
+                }
+            }
+        }
+    }
+
+    // MARK: - Auth Actions
+
+    private func refreshAuthState() async {
+        guard appState.grokFound else { return }
+        authActionError = nil
+        await runtimeCoordinator.runAuthCheck(authService: authService, appState: appState)
+    }
+
+    private func signIn() async {
+        authActionInProgress = true
+        authActionError = nil
+        runtimeCoordinator.mirrorAuthState(.checking, appState: appState)
+        defer { authActionInProgress = false }
+
+        do {
+            try await authService.login()
+            await refreshAuthState()
+        } catch let error as GrokAuthServiceError {
+            switch error {
+            case .grokNotConfigured:
+                authActionError = "Configure the Grok CLI path first."
+                runtimeCoordinator.mirrorAuthState(
+                    .error("Grok CLI is not configured."),
+                    appState: appState
+                )
+            case .loginFailed(let message):
+                authActionError = message
+                runtimeCoordinator.mirrorAuthState(.error(message), appState: appState)
+            case .logoutFailed:
+                authActionError = "Sign in failed."
+                runtimeCoordinator.mirrorAuthState(.notAuthenticated, appState: appState)
+            }
+        } catch {
+            authActionError = error.localizedDescription
+            runtimeCoordinator.mirrorAuthState(.error(error.localizedDescription), appState: appState)
+        }
+    }
+
+    private func signOut() async {
+        authActionInProgress = true
+        authActionError = nil
+        defer { authActionInProgress = false }
+
+        do {
+            try await authService.logout()
+            runtimeCoordinator.mirrorAuthState(.notAuthenticated, appState: appState)
+        } catch let error as GrokAuthServiceError {
+            switch error {
+            case .logoutFailed(let message):
+                authActionError = message
+            default:
+                authActionError = "Sign out failed."
+            }
+        } catch {
+            authActionError = error.localizedDescription
         }
     }
 }
@@ -238,26 +567,23 @@ private struct SettingsSectionCard<Content: View>: View {
     }
 }
 
-private struct SettingsReadOnlyRow: View {
-    let label: String
-    let value: String
-    var monospaced: Bool = false
+private struct SettingsToggleRow: View {
+    let title: String
+    let subtitle: String
+    @Binding var isOn: Bool
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label)
-                .font(AppTypography.callout())
-                .foregroundStyle(AppColors.secondaryText)
-                .frame(width: 140, alignment: .leading)
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(AppTypography.body())
 
-            Text(value)
-                .font(monospaced ? AppTypography.mono(12) : AppTypography.body())
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-
-            Spacer(minLength: 0)
+                Text(subtitle)
+                    .font(AppTypography.caption())
+                    .foregroundStyle(AppColors.secondaryText)
+            }
         }
+        .toggleStyle(.switch)
     }
 }
 

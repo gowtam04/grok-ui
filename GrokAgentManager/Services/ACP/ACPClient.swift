@@ -15,6 +15,7 @@ actor ACPClient {
     private let debugLogging: Bool
     private let onMalformedLine: (@Sendable (String) -> Void)?
     private let onProcessTerminated: (@Sendable () -> Void)?
+    private let onPermissionRequest: (@Sendable (ACPJSONRPCID, RequestPermissionParams) async -> RequestPermissionResult)?
 
     private var nextRequestID = 1
     private var pendingRequests: [ACPJSONRPCID: CheckedContinuation<Data, Error>] = [:]
@@ -39,7 +40,8 @@ actor ACPClient {
         stdoutHandle: FileHandle,
         debugLogging: Bool = false,
         onMalformedLine: (@Sendable (String) -> Void)? = nil,
-        onProcessTerminated: (@Sendable () -> Void)? = nil
+        onProcessTerminated: (@Sendable () -> Void)? = nil,
+        onPermissionRequest: (@Sendable (ACPJSONRPCID, RequestPermissionParams) async -> RequestPermissionResult)? = nil
     ) {
         self.process = process
         self.stdinHandle = stdinHandle
@@ -47,6 +49,7 @@ actor ACPClient {
         self.debugLogging = debugLogging
         self.onMalformedLine = onMalformedLine
         self.onProcessTerminated = onProcessTerminated
+        self.onPermissionRequest = onPermissionRequest
 
         var capturedContinuation: AsyncStream<ACPNotificationEvent>.Continuation?
         notifications = AsyncStream { continuation in
@@ -168,6 +171,9 @@ actor ACPClient {
         case .error(let id, let error):
             failRequest(id: id, error: ACPClientError.rpcError(code: error.code, message: error.message))
 
+        case .request(let id, let method, let rawData):
+            handleIncomingRequest(id: id, method: method, rawData: rawData)
+
         case .notification(let method, let notification):
             if method == "session/update" {
                 notificationContinuation?.yield(.sessionUpdate(notification))
@@ -204,6 +210,44 @@ actor ACPClient {
         notificationContinuation?.finish()
         notificationContinuation = nil
         onProcessTerminated?()
+    }
+
+    private func handleIncomingRequest(id: ACPJSONRPCID, method: String, rawData: Data) {
+        guard method == "session/request_permission" else {
+            if debugLogging {
+                print("[ACPClient] ignoring unsupported request method: \(method)")
+            }
+            return
+        }
+
+        guard let handler = onPermissionRequest else {
+            respond(id: id, result: RequestPermissionResult(outcome: .cancelled))
+            return
+        }
+
+        let decoder = JSONDecoder()
+        guard let envelope = try? decoder.decode(IncomingRequestEnvelope.self, from: rawData) else {
+            if debugLogging {
+                print("[ACPClient] failed to decode permission request")
+            }
+            respond(id: id, result: RequestPermissionResult(outcome: .cancelled))
+            return
+        }
+
+        Task {
+            let result = await handler(id, envelope.params)
+            await self.respond(id: id, result: result)
+        }
+    }
+
+    private struct IncomingRequestEnvelope: Decodable {
+        let params: RequestPermissionParams
+    }
+
+    private func respond<R: Codable & Equatable>(id: ACPJSONRPCID, result: R) {
+        let response = ACPJSONRPCResultResponse(id: id, result: result)
+        guard let data = try? encoder.encode(response) else { return }
+        writeLine(data)
     }
 
     private func writeLine(_ data: Data) {

@@ -7,22 +7,19 @@ import Observation
 final class SettingsViewModel {
     var grokPathText: String = ""
     var validatedVersion: String?
-    var testStatus: TestStatus = .idle
+    var testStatus: GrokConnectionTestStatus = .idle
     var testErrorMessage: String?
     var pathMismatchNotice: String?
+
+    var availableModels: [String] = []
+    var modelsLoadError: String?
+    var isLoadingModels = false
 
     private let settingsStore: SettingsStore
     private let pathResolver: GrokPathResolver
     private let onGrokResolved: (URL?, String?) -> Void
     private var launchResolvedPath: URL?
     private var launchVersion: String?
-
-    enum TestStatus: Equatable {
-        case idle
-        case testing
-        case succeeded
-        case failed
-    }
 
     init(
         settingsStore: SettingsStore,
@@ -51,11 +48,43 @@ final class SettingsViewModel {
     }
 
     var defaultCwd: String {
-        settingsStore.settings.defaultCwd
+        get { settingsStore.settings.defaultCwd }
+        set {
+            settingsStore.settings.defaultCwd = newValue
+            settingsStore.save()
+        }
     }
 
     var defaultModel: String {
-        settingsStore.settings.defaultModel
+        get { settingsStore.settings.defaultModel }
+        set {
+            settingsStore.settings.defaultModel = newValue
+            settingsStore.save()
+        }
+    }
+
+    var autoApprove: Bool {
+        get { settingsStore.settings.autoApprove }
+        set {
+            settingsStore.settings.autoApprove = newValue
+            settingsStore.save()
+        }
+    }
+
+    var useACP: Bool {
+        get { settingsStore.settings.useACP }
+        set {
+            settingsStore.settings.useACP = newValue
+            settingsStore.save()
+        }
+    }
+
+    var debugLogging: Bool {
+        get { settingsStore.settings.debugLogging }
+        set {
+            settingsStore.settings.debugLogging = newValue
+            settingsStore.save()
+        }
     }
 
     func bootstrap(launchResolvedPath: URL?, launchVersion: String?) async {
@@ -79,6 +108,10 @@ final class SettingsViewModel {
         }
 
         applyLaunchValidationIfMatching()
+
+        if let launchResolvedPath, launchResolvedPath.path == grokPathText.trimmingCharacters(in: .whitespacesAndNewlines) {
+            await loadModels(grokURL: launchResolvedPath)
+        }
     }
 
     func browseForGrokBinary() {
@@ -95,6 +128,30 @@ final class SettingsViewModel {
         grokPathText = url.path
         pathMismatchNotice = nil
         resetTestState()
+    }
+
+    func browseForDefaultCwd() {
+        let panel = NSOpenPanel()
+        panel.title = "Select Default Project Folder"
+        panel.message = "Choose the working directory used for new chat sessions."
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.treatsFilePackagesAsDirectories = false
+
+        let currentPath = defaultCwd
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: currentPath, isDirectory: &isDirectory),
+           isDirectory.boolValue {
+            panel.directoryURL = URL(fileURLWithPath: currentPath, isDirectory: true)
+        } else {
+            panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Projects", isDirectory: true)
+        }
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        defaultCwd = url.path
     }
 
     func testConnection() async {
@@ -123,6 +180,7 @@ final class SettingsViewModel {
             launchResolvedPath = candidateURL
             launchVersion = version
             onGrokResolved(candidateURL, version)
+            await loadModels(grokURL: candidateURL)
         } catch let error as GrokPathResolverError {
             testStatus = .failed
             switch error {
@@ -135,6 +193,36 @@ final class SettingsViewModel {
             testStatus = .failed
             testErrorMessage = error.localizedDescription
         }
+    }
+
+    func loadModels(grokURL: URL) async {
+        isLoadingModels = true
+        modelsLoadError = nil
+        defer { isLoadingModels = false }
+
+        let service = GrokModelsService(grokURL: grokURL, debugLogging: settingsStore.settings.debugLogging)
+        do {
+            let models = try await service.fetchModels()
+            availableModels = models
+
+            if !models.contains(defaultModel), let first = models.first {
+                defaultModel = first
+            }
+        } catch {
+            modelsLoadError = error.localizedDescription
+            if availableModels.isEmpty {
+                availableModels = [settingsStore.settings.defaultModel]
+            }
+        }
+    }
+
+    func refreshModels(grokURL: URL?) async {
+        guard let grokURL else {
+            availableModels = [settingsStore.settings.defaultModel]
+            modelsLoadError = "Configure the Grok CLI path first."
+            return
+        }
+        await loadModels(grokURL: grokURL)
     }
 
     private func applyLaunchValidationIfMatching() {
@@ -153,12 +241,5 @@ final class SettingsViewModel {
         testStatus = .idle
         testErrorMessage = nil
         validatedVersion = nil
-    }
-}
-
-private extension String {
-    var nilIfBlank: String? {
-        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

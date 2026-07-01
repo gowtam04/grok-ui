@@ -68,7 +68,7 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(
             state.authState,
             .unknown,
-            "Phase 1 stub: auth not wired yet; default should be .unknown until GrokAuthService (Phase 8)"
+            "Auth state starts unknown until GrokAuthService.checkAuth() runs on launch"
         )
     }
 
@@ -77,7 +77,7 @@ final class AppStateTests: XCTestCase {
 
         XCTAssertFalse(
             state.showOnboarding,
-            "Phase 1 stub: onboarding not wired yet; default should be false until Phase 8"
+            "Onboarding overlay is off by default; launch sets it when hasCompletedSetup is false"
         )
     }
 

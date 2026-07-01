@@ -3,6 +3,7 @@ import Foundation
 enum ACPParseResult: Equatable {
     case response(id: ACPJSONRPCID, rawData: Data)
     case error(id: ACPJSONRPCID, error: ACPRPCError)
+    case request(id: ACPJSONRPCID, method: String, rawData: Data)
     case notification(method: String, notification: SessionUpdateNotification)
     case malformed(line: String)
     case ignored
@@ -25,6 +26,13 @@ struct ACPStreamParser {
 
         if let method = object["method"] as? String, object["id"] == nil {
             return parseNotification(method: method, data: data, rawLine: line)
+        }
+
+        if let method = object["method"] as? String,
+           let id = decodeID(from: object["id"]),
+           object["result"] == nil,
+           object["error"] == nil {
+            return .request(id: id, method: method, rawData: data)
         }
 
         if object["id"] != nil {

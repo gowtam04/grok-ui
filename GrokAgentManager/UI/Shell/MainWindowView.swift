@@ -1,6 +1,12 @@
 import SwiftUI
 
 struct MainWindowView: View {
+    @Environment(AppState.self) private var appState
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(AppRuntimeCoordinator.self) private var runtimeCoordinator
+    @Environment(\.grokAuthService) private var authService
+    @Environment(\.scenePhase) private var scenePhase
+
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var isActivityPanelVisible = true
 
@@ -37,6 +43,41 @@ struct MainWindowView: View {
                 isActivityPanelVisible = false
             default:
                 isActivityPanelVisible = true
+            }
+        }
+        .overlay {
+            if appState.showOnboarding {
+                ZStack {
+                    Color.black.opacity(0.45)
+                        .ignoresSafeArea()
+
+                    OnboardingView()
+                        .shadow(color: .black.opacity(0.25), radius: 24, y: 8)
+                }
+                .transition(.opacity)
+                .zIndex(1)
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: appState.showOnboarding)
+        .background {
+            Button("") {
+                Task {
+                    await runtimeCoordinator.createNewSession(
+                        settingsStore: settingsStore,
+                        appState: appState
+                    )
+                }
+            }
+            .keyboardShortcut("n", modifiers: .command)
+            .hidden()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active else { return }
+            Task {
+                await runtimeCoordinator.refreshAuthOnForegroundIfNeeded(
+                    authService: authService,
+                    appState: appState
+                )
             }
         }
     }

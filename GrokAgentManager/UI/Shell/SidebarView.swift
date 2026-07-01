@@ -3,8 +3,7 @@ import SwiftUI
 struct SidebarView: View {
     @Environment(AppState.self) private var appState
     @Environment(SettingsStore.self) private var settingsStore
-    @Environment(SessionCoordinator.self) private var sessionCoordinator
-    @Environment(ChatViewModel.self) private var chatViewModel
+    @Environment(AppRuntimeCoordinator.self) private var runtimeCoordinator
 
     var body: some View {
         @Bindable var appState = appState
@@ -75,31 +74,10 @@ struct SidebarView: View {
     }
 
     private func createNewSession() async {
-        guard appState.grokFound else { return }
-
-        let cwdPath = settingsStore.settings.defaultCwd
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: cwdPath, isDirectory: &isDirectory),
-              isDirectory.boolValue else {
-            chatViewModel.showError(
-                from: SessionCoordinatorError.invalidDefaultWorkingDirectory(path: cwdPath)
-            )
-            return
-        }
-
-        let cwdURL = URL(fileURLWithPath: cwdPath, isDirectory: true)
-
-        do {
-            try await sessionCoordinator.createNewSession(
-                cwd: cwdURL,
-                agent: nil,
-                model: settingsStore.settings.defaultModel
-            )
-            appState.selectedSidebarItem = .sessions
-            appState.selectedSessionID = sessionCoordinator.activeSession?.id
-        } catch {
-            chatViewModel.showError(from: error)
-        }
+        await runtimeCoordinator.createNewSession(
+            settingsStore: settingsStore,
+            appState: appState
+        )
     }
 }
 

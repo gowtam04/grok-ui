@@ -5,18 +5,17 @@ import SwiftUI
 struct GrokAgentManagerApp: App {
     @State private var appState = AppState()
     @State private var settingsStore = SettingsStore()
+    @State private var authService = GrokAuthService(grokURL: nil)
     private let modelContainer = PersistenceController.shared
     @State private var sessionStore: SessionStore
     @State private var agentStore = AgentStore()
-    @State private var sessionDependencies: SessionDependencies
+    @State private var runtimeCoordinator: AppRuntimeCoordinator
 
     init() {
         let container = PersistenceController.shared
         let store = SessionStore(modelContext: container.mainContext)
         _sessionStore = State(initialValue: store)
-        _sessionDependencies = State(
-            initialValue: SessionDependencies.makeUnavailable(sessionStore: store)
-        )
+        _runtimeCoordinator = State(initialValue: AppRuntimeCoordinator(sessionStore: store))
     }
 
     var body: some Scene {
@@ -26,19 +25,25 @@ struct GrokAgentManagerApp: App {
                 .environment(settingsStore)
                 .environment(sessionStore)
                 .environment(agentStore)
-                .environment(sessionDependencies.chatViewModel)
-                .environment(sessionDependencies.sessionCoordinator)
+                .environment(runtimeCoordinator)
+                .environment(runtimeCoordinator.sessionDependencies.chatViewModel)
+                .environment(runtimeCoordinator.sessionDependencies.sessionCoordinator)
+                .environment(runtimeCoordinator.sessionDependencies.permissionHandler)
+                .environment(\.grokAuthService, authService)
                 .modelContainer(modelContainer)
                 .task {
                     await resolveGrokOnLaunch()
                 }
-            // Phase 8: run initial GrokAuthService.checkAuth() and mirror into appState.authState
         }
         .defaultSize(width: 1200, height: 800)
     }
 
     @MainActor
     private func resolveGrokOnLaunch() async {
+        if !settingsStore.settings.hasCompletedSetup {
+            appState.showOnboarding = true
+        }
+
         let resolver = GrokPathResolver(debugLogging: settingsStore.settings.debugLogging)
         let configuredPath = settingsStore.settings.grokPath.nilIfBlank
 
@@ -47,110 +52,41 @@ struct GrokAgentManagerApp: App {
             appState.resolvedGrokPath = nil
             appState.grokVersion = nil
             agentStore.grokURL = nil
-            sessionDependencies = SessionDependencies.makeUnavailable(sessionStore: sessionStore)
+            await authService.setGrokURL(nil)
+            runtimeCoordinator.markGrokUnavailable(
+                appState: appState,
+                message: "Grok CLI not found."
+            )
             return
         }
 
         do {
             let version = try await resolver.validate(at: resolvedURL)
-            appState.resolvedGrokPath = resolvedURL
-            appState.grokFound = true
-            appState.grokVersion = version
-            agentStore.grokURL = resolvedURL
-            sessionDependencies = await SessionDependencies.make(
-                grokFound: true,
-                grokURL: resolvedURL,
-                settings: settingsStore.settings,
-                sessionStore: sessionStore
+            await runtimeCoordinator.applyGrokResolved(
+                url: resolvedURL,
+                version: version,
+                settingsStore: settingsStore,
+                appState: appState,
+                agentStore: agentStore,
+                authService: authService
             )
-            await restoreOrCreateSessionIfNeeded()
+            if !appState.showOnboarding {
+                await runtimeCoordinator.restoreOrCreateSessionIfNeeded(
+                    settingsStore: settingsStore,
+                    appState: appState
+                )
+            }
         } catch {
             appState.grokFound = false
             appState.resolvedGrokPath = nil
             appState.grokVersion = nil
             agentStore.grokURL = nil
-            sessionDependencies = SessionDependencies.makeUnavailable(sessionStore: sessionStore)
-        }
-    }
-
-    @MainActor
-    private func restoreOrCreateSessionIfNeeded() async {
-        guard appState.grokFound else { return }
-
-        do {
-            let sessions = try sessionStore.fetchAll()
-            if let latest = sessions.first {
-                try await sessionDependencies.sessionCoordinator.selectSession(latest)
-                appState.selectedSidebarItem = .sessions
-                appState.selectedSessionID = latest.id
-                return
-            }
-
-            let defaultCwdPath = settingsStore.settings.defaultCwd
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: defaultCwdPath, isDirectory: &isDirectory),
-                  isDirectory.boolValue else {
-                return
-            }
-
-            let cwdURL = URL(fileURLWithPath: defaultCwdPath, isDirectory: true)
-            try await sessionDependencies.sessionCoordinator.createNewSession(
-                cwd: cwdURL,
-                agent: nil,
-                model: settingsStore.settings.defaultModel
+            await authService.setGrokURL(nil)
+            runtimeCoordinator.markGrokUnavailable(
+                appState: appState,
+                message: "Grok CLI validation failed."
             )
-            appState.selectedSidebarItem = .sessions
-            appState.selectedSessionID = sessionDependencies.sessionCoordinator.activeSession?.id
-        } catch {
-            sessionDependencies.chatViewModel.showError(from: error)
         }
-    }
-}
-
-@MainActor
-private struct SessionDependencies {
-    let chatViewModel: ChatViewModel
-    let sessionCoordinator: SessionCoordinator
-
-    static func makeUnavailable(sessionStore: SessionStore) -> SessionDependencies {
-        let chatViewModel = ChatViewModel(grokAvailable: false, cwd: nil)
-        let sessionCoordinator = SessionCoordinator(
-            chatViewModel: chatViewModel,
-            sessionStore: sessionStore,
-            transport: UnavailableTransport()
-        )
-        return SessionDependencies(
-            chatViewModel: chatViewModel,
-            sessionCoordinator: sessionCoordinator
-        )
-    }
-
-    static func make(
-        grokFound: Bool,
-        grokURL: URL?,
-        settings: AppSettings,
-        sessionStore: SessionStore
-    ) async -> SessionDependencies {
-        let chatViewModel = ChatViewModel(grokAvailable: grokFound, cwd: nil)
-
-        let transport: SessionTransport
-        if let grokURL {
-            transport = await SessionCoordinator.makeTransport(grokURL: grokURL, settings: settings)
-        } else {
-            transport = UnavailableTransport()
-        }
-
-        let sessionCoordinator = SessionCoordinator(
-            chatViewModel: chatViewModel,
-            sessionStore: sessionStore,
-            transport: transport,
-            debugLogging: settings.debugLogging
-        )
-
-        return SessionDependencies(
-            chatViewModel: chatViewModel,
-            sessionCoordinator: sessionCoordinator
-        )
     }
 }
 

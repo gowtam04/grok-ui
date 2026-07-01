@@ -9,6 +9,7 @@ final class ACPTransport: SessionTransport {
     private let grokURL: URL
     private let autoApprove: Bool
     private let debugLogging: Bool
+    private weak var permissionHandler: ACPPermissionHandler?
 
     private var process: Process?
     private var client: ACPClient?
@@ -23,11 +24,18 @@ final class ACPTransport: SessionTransport {
 
     private(set) var grokSessionId: String?
 
-    init(grokURL: URL, model: String = "grok-build", autoApprove: Bool = true, debugLogging: Bool = false) {
+    init(
+        grokURL: URL,
+        model: String = "grok-build",
+        autoApprove: Bool = true,
+        debugLogging: Bool = false,
+        permissionHandler: ACPPermissionHandler? = nil
+    ) {
         self.grokURL = grokURL
         self.storedModel = model
         self.autoApprove = autoApprove
         self.debugLogging = debugLogging
+        self.permissionHandler = permissionHandler
 
         var capturedContinuation: AsyncStream<StreamEvent>.Continuation?
         events = AsyncStream { continuation in
@@ -69,6 +77,7 @@ final class ACPTransport: SessionTransport {
             throw ACPTransportError.launchFailed(error.localizedDescription)
         }
 
+        let permissionHandler = self.permissionHandler
         let client = ACPClient(
             process: process,
             stdinHandle: stdinPipe.fileHandleForWriting,
@@ -80,6 +89,12 @@ final class ACPTransport: SessionTransport {
             onProcessTerminated: { [weak self] in
                 guard let self, !self.isShuttingDown else { return }
                 self.eventContinuation?.yield(.error(.connectionFailed("ACP process exited")))
+            },
+            onPermissionRequest: { id, params in
+                guard let permissionHandler else {
+                    return RequestPermissionResult(outcome: .cancelled)
+                }
+                return await permissionHandler.handleACPRequest(id: id, params: params)
             }
         )
 

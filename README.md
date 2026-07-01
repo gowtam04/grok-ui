@@ -2,45 +2,42 @@
 
 Native macOS app (Swift + SwiftUI) that wraps the [Grok Build CLI](https://x.ai/cli) and provides a dashboard for chatting with agents and managing agent profiles.
 
-## Status
-
-Phase 1 complete — runnable app shell with sidebar navigation and placeholder views. See `docs/progress/build-progress.md`.
-
 ## Requirements
 
 - macOS 14+
 - Xcode 15+
-- Grok CLI installed (`grok login` for chat features in later phases)
+- [Grok CLI](https://x.ai/cli) installed locally (`grok login` for chat)
 
-## Build & Run
+## Setup
 
-```bash
-cd /Users/gowtam/Projects/grok-ui
+1. Clone the repository and open the project:
 
-# Build
-xcodebuild -project GrokAgentManager.xcodeproj -scheme GrokAgentManager -destination 'platform=macOS' build
+   ```bash
+   git clone <repository-url>
+   cd grok-ui
+   open GrokAgentManager.xcodeproj
+   ```
 
-# Test
-xcodebuild -project GrokAgentManager.xcodeproj -scheme GrokAgentManager -destination 'platform=macOS' test
-```
+2. In Xcode, select the **GrokAgentManager** target → **Signing & Capabilities** → choose your **Team** (Personal Team works for local runs).
 
-Or open `GrokAgentManager.xcodeproj` in Xcode and press ⌘R.
+3. Build and run with **⌘R**, or from the command line:
 
-## Code Signing
+   ```bash
+   xcodebuild -project GrokAgentManager.xcodeproj -scheme GrokAgentManager -destination 'platform=macOS' build
+   ```
 
-The project uses automatic signing with an empty development team by default. For local development:
+4. On first launch, complete guided setup:
+   - Set or confirm the `grok` binary path (auto-detected from `~/.grok/bin/grok` when present)
+   - Sign in via `grok login`
+   - Choose a default project folder
 
-1. Open the project in Xcode.
-2. Select the **GrokAgentManager** target → **Signing & Capabilities**.
-3. Choose your **Team** (Personal Team works for local runs).
+5. Run tests:
 
-The app is **non-sandboxed** (`ENABLE_APP_SANDBOX = NO`) so it can spawn `grok` child processes and read `~/.grok/`. Hardened Runtime is disabled for local dev builds; enable before notarized distribution.
+   ```bash
+   xcodebuild -project GrokAgentManager.xcodeproj -scheme GrokAgentManager -destination 'platform=macOS' test
+   ```
 
-## Docs
+## Notes
 
-- [`docs/requirements/`](docs/requirements/) — product requirements (PRD)
-- [`docs/architecture/`](docs/architecture/) — technical design and implementation plan
-
-## Next step
-
-Run `/build-orchestrator phase 2` for Grok path resolution and settings foundation.
+- The app is **non-sandboxed** so it can spawn `grok` child processes and read/write `~/.grok/`.
+- Configure grok path, default folder, model, and agent behavior in **Settings**.

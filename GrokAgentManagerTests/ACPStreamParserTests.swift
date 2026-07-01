@@ -77,6 +77,21 @@ final class ACPStreamParserTests: XCTestCase {
         XCTAssertEqual(error.message, "Invalid Request")
     }
 
+    func testParseLineRecognizesIncomingPermissionRequest() {
+        let line = """
+        {"jsonrpc":"2.0","id":5,"method":"session/request_permission","params":{"sessionId":"sess-1","toolCall":{"toolCallId":"tc-1","tool":"Bash","title":"Run ls"},"options":[{"optionId":"allow-once","name":"Allow once","kind":"allow_once"}]}}
+        """
+
+        let result = parser.parseLine(line)
+
+        guard case .request(let id, let method, _) = result else {
+            return XCTFail("Expected request, got \(result)")
+        }
+
+        XCTAssertEqual(id, .int(5))
+        XCTAssertEqual(method, "session/request_permission")
+    }
+
     func testParseLineRecognizesSessionUpdateNotification() {
         let line = """
         {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess-1","update":{"sessionUpdate":"agent_message_chunk","text":"Hi"}}}
