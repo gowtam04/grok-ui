@@ -2,129 +2,206 @@ import SwiftUI
 
 struct ChatView: View {
     @Environment(AppState.self) private var appState
+    @Environment(ChatViewModel.self) private var chatViewModel
+    @Environment(SessionCoordinator.self) private var sessionCoordinator
+    @Environment(SettingsStore.self) private var settingsStore
+
+    @State private var thoughtExpanded = true
 
     var body: some View {
-        VStack(spacing: 0) {
-            if !appState.grokFound {
-                grokNotFoundBanner
-            }
+        @Bindable var chatViewModel = chatViewModel
 
-            PlaceholderBanner(
-                phase: "Phase 3",
-                detail: "Headless chat and streaming arrive in the next build phase."
-            )
+        VStack(spacing: 0) {
+            bannerSection
 
             header
 
             Divider()
                 .overlay(AppColors.separator)
 
-            Spacer()
+            MessageListView(
+                messages: chatViewModel.messages,
+                isStreaming: chatViewModel.isStreaming
+            )
 
-            emptyState
+            if showsThoughtSection {
+                thoughtSection
+            }
 
             Divider()
                 .overlay(AppColors.separator)
 
-            inputStub
+            ChatInputView(
+                text: $chatViewModel.inputText,
+                canSend: chatViewModel.canSend,
+                isInputDisabled: chatViewModel.isStreaming,
+                onSend: {
+                    Task { await sendMessage() }
+                }
+            )
         }
         .background(AppColors.background)
     }
 
-    private var grokNotFoundBanner: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.orange)
+    // MARK: - Banners
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Grok CLI not found")
-                    .font(AppTypography.callout())
-                    .fontWeight(.semibold)
-
-                Text("Install from x.ai/cli or set the binary path in Settings.")
-                    .font(AppTypography.caption())
-                    .foregroundStyle(AppColors.secondaryText)
-            }
-
-            Spacer(minLength: 0)
-
-            Button("Open Settings") {
+    @ViewBuilder
+    private var bannerSection: some View {
+        if !appState.grokFound {
+            StatusBanner.grokNotFound {
                 appState.selectedSidebarItem = .settings
             }
-            .buttonStyle(.borderedProminent)
-            .tint(AppColors.accent)
-            .controlSize(.small)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color.orange.opacity(0.1))
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(AppColors.separator)
-                .frame(height: 1)
+        } else if case .error(let message) = chatViewModel.banner {
+            StatusBanner.error(message)
         }
     }
 
+    // MARK: - Header
+
     private var header: some View {
         HStack(spacing: 12) {
-            Label("No project folder", systemImage: "folder")
-                .font(AppTypography.callout())
-                .foregroundStyle(AppColors.secondaryText)
+            FolderPickerField(path: chatViewModel.cwd) { url in
+                Task { await handleFolderSelected(url) }
+            }
+            .disabled(!appState.grokFound || !chatViewModel.messages.isEmpty)
 
             Spacer()
 
-            Label("Default model", systemImage: "cpu")
+            Label(settingsStore.settings.defaultModel, systemImage: "cpu")
                 .font(AppTypography.mono(12))
                 .foregroundStyle(AppColors.secondaryText)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
                 .background(AppColors.cardBackground)
                 .clipShape(Capsule())
+                .overlay {
+                    Capsule()
+                        .stroke(AppColors.separator, lineWidth: 1)
+                }
+                .help("Model: \(settingsStore.settings.defaultModel)")
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 36, weight: .light))
-                .foregroundStyle(AppColors.secondaryText.opacity(0.6))
+    // MARK: - Thoughts
 
-            Text("Start a session")
-                .font(AppTypography.title())
-                .foregroundStyle(.primary)
-
-            Text("Pick a project folder and ask Grok to help with your codebase.")
-                .font(AppTypography.body())
-                .foregroundStyle(AppColors.secondaryText)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 360)
-        }
-        .padding(32)
+    private var showsThoughtSection: Bool {
+        chatViewModel.isStreaming || !sessionCoordinator.liveThought.isEmpty
     }
 
-    private var inputStub: some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            Text("Ask Grok…")
-                .font(AppTypography.body())
-                .foregroundStyle(AppColors.secondaryText.opacity(0.7))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(AppColors.cardBackground)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(AppColors.separator, lineWidth: 1)
-                }
+    private var thoughtSection: some View {
+        VStack(spacing: 0) {
+            Divider()
+                .overlay(AppColors.separator)
 
-            Image(systemName: "arrow.up.circle.fill")
-                .font(.system(size: 28))
-                .foregroundStyle(AppColors.accent.opacity(0.4))
+            DisclosureGroup(isExpanded: $thoughtExpanded) {
+                Group {
+                    if sessionCoordinator.liveThought.isEmpty {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .controlSize(.small)
+                                .scaleEffect(0.7)
+                            Text("Thinking…")
+                                .font(AppTypography.mono(12))
+                                .foregroundStyle(AppColors.secondaryText)
+                        }
+                    } else {
+                        Text(sessionCoordinator.liveThought)
+                            .font(AppTypography.mono(12))
+                            .foregroundStyle(AppColors.secondaryText)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(.top, 8)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "brain.head.profile")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(AppColors.accent.opacity(0.85))
+
+                    Text(thoughtSectionTitle(for: sessionCoordinator))
+                        .font(AppTypography.caption())
+                        .fontWeight(.medium)
+                        .foregroundStyle(AppColors.secondaryText)
+
+                    if chatViewModel.isStreaming, sessionCoordinator.liveThought.isEmpty {
+                        ThinkingShimmer()
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .background(AppColors.codeBackground.opacity(0.5))
         }
-        .padding(16)
-        .allowsHitTesting(false)
+    }
+
+    private func thoughtSectionTitle(for coordinator: SessionCoordinator) -> String {
+        if coordinator.liveThought.isEmpty, chatViewModel.isStreaming {
+            return "Thinking"
+        }
+        return "Thoughts"
+    }
+
+    // MARK: - Actions
+
+    private func handleFolderSelected(_ url: URL) async {
+        guard appState.grokFound else { return }
+
+        do {
+            try await sessionCoordinator.createNewSession(
+                cwd: url,
+                agent: nil,
+                model: settingsStore.settings.defaultModel
+            )
+        } catch {
+            chatViewModel.showError(from: error)
+        }
+    }
+
+    private func sendMessage() async {
+        guard chatViewModel.canSend else { return }
+
+        let text = chatViewModel.inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+
+        do {
+            try await sessionCoordinator.sendMessage(text)
+        } catch {
+            chatViewModel.showError(from: error)
+            chatViewModel.abortPendingSend(restoreText: text)
+        }
+    }
+}
+
+// MARK: - Thinking Shimmer
+
+private struct ThinkingShimmer: View {
+    @State private var phase: CGFloat = 0
+
+    var body: some View {
+        Capsule()
+            .fill(
+                LinearGradient(
+                    colors: [
+                        AppColors.secondaryText.opacity(0.15),
+                        AppColors.secondaryText.opacity(0.45),
+                        AppColors.secondaryText.opacity(0.15),
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+            .frame(width: 48, height: 4)
+            .mask {
+                Capsule()
+                    .offset(x: phase)
+            }
+            .onAppear {
+                withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) {
+                    phase = 24
+                }
+            }
     }
 }

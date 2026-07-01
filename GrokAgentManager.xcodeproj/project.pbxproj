@@ -34,6 +34,24 @@
 		A10000000000000000000019 /* SettingsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011C /* SettingsViewModel.swift */; };
 		A1000000000000000000001A /* GrokProcessRunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011D /* GrokProcessRunnerTests.swift */; };
 		A1000000000000000000001B /* SettingsViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011E /* SettingsViewModelTests.swift */; };
+		A1000000000000000000001C /* StreamingJSONParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011F /* StreamingJSONParserTests.swift */; };
+		A1000000000000000000001D /* ChatViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000120 /* ChatViewModelTests.swift */; };
+		A1000000000000000000001E /* SessionCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000121 /* SessionCoordinatorTests.swift */; };
+		A1000000000000000000002B /* StreamEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000122 /* StreamEvent.swift */; };
+		A1000000000000000000002C /* Enums.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000123 /* Enums.swift */; };
+		A1000000000000000000002D /* ChatMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000124 /* ChatMessage.swift */; };
+		A1000000000000000000002E /* SessionTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000125 /* SessionTransport.swift */; };
+		A1000000000000000000002F /* SessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000126 /* SessionCoordinator.swift */; };
+		A1000000000000000000003A /* StreamingJSONParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000127 /* StreamingJSONParser.swift */; };
+		A1000000000000000000003B /* HeadlessGrokClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000128 /* HeadlessGrokClient.swift */; };
+		A1000000000000000000003C /* HeadlessTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000129 /* HeadlessTransport.swift */; };
+		A1000000000000000000003D /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000012A /* ChatViewModel.swift */; };
+		A1000000000000000000003E /* MessageListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000012B /* MessageListView.swift */; };
+		A1000000000000000000003F /* MessageBubbleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000012C /* MessageBubbleView.swift */; };
+		A1000000000000000000004A /* ChatInputView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000012D /* ChatInputView.swift */; };
+		A1000000000000000000004B /* StatusBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000012E /* StatusBanner.swift */; };
+		A1000000000000000000004C /* FolderPickerField.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000012F /* FolderPickerField.swift */; };
+		A1000000000000000000004D /* MarkdownText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000130 /* MarkdownText.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -77,6 +95,24 @@
 		A1000000000000000000011C /* SettingsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewModel.swift; sourceTree = "<group>"; };
 		A1000000000000000000011D /* GrokProcessRunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokProcessRunnerTests.swift; sourceTree = "<group>"; };
 		A1000000000000000000011E /* SettingsViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewModelTests.swift; sourceTree = "<group>"; };
+		A1000000000000000000011F /* StreamingJSONParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingJSONParserTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000120 /* ChatViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatViewModelTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000121 /* SessionCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionCoordinatorTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000122 /* StreamEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamEvent.swift; sourceTree = "<group>"; };
+		A10000000000000000000123 /* Enums.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Enums.swift; sourceTree = "<group>"; };
+		A10000000000000000000124 /* ChatMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMessage.swift; sourceTree = "<group>"; };
+		A10000000000000000000125 /* SessionTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionTransport.swift; sourceTree = "<group>"; };
+		A10000000000000000000126 /* SessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionCoordinator.swift; sourceTree = "<group>"; };
+		A10000000000000000000127 /* StreamingJSONParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingJSONParser.swift; sourceTree = "<group>"; };
+		A10000000000000000000128 /* HeadlessGrokClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadlessGrokClient.swift; sourceTree = "<group>"; };
+		A10000000000000000000129 /* HeadlessTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadlessTransport.swift; sourceTree = "<group>"; };
+		A1000000000000000000012A /* ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatViewModel.swift; sourceTree = "<group>"; };
+		A1000000000000000000012B /* MessageListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageListView.swift; sourceTree = "<group>"; };
+		A1000000000000000000012C /* MessageBubbleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageBubbleView.swift; sourceTree = "<group>"; };
+		A1000000000000000000012D /* ChatInputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatInputView.swift; sourceTree = "<group>"; };
+		A1000000000000000000012E /* StatusBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBanner.swift; sourceTree = "<group>"; };
+		A1000000000000000000012F /* FolderPickerField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderPickerField.swift; sourceTree = "<group>"; };
+		A10000000000000000000130 /* MarkdownText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownText.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -131,6 +167,9 @@
 				A10000000000000000000116 /* SettingsStoreTests.swift */,
 				A1000000000000000000011D /* GrokProcessRunnerTests.swift */,
 				A1000000000000000000011E /* SettingsViewModelTests.swift */,
+				A1000000000000000000011F /* StreamingJSONParserTests.swift */,
+				A10000000000000000000120 /* ChatViewModelTests.swift */,
+				A10000000000000000000121 /* SessionCoordinatorTests.swift */,
 			);
 			path = GrokAgentManagerTests;
 			sourceTree = "<group>";
@@ -176,6 +215,9 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000114 /* PlaceholderBanner.swift */,
+				A1000000000000000000012E /* StatusBanner.swift */,
+				A1000000000000000000012F /* FolderPickerField.swift */,
+				A10000000000000000000130 /* MarkdownText.swift */,
 			);
 			path = Components;
 			sourceTree = "<group>";
@@ -193,6 +235,10 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000109 /* ChatView.swift */,
+				A1000000000000000000012A /* ChatViewModel.swift */,
+				A1000000000000000000012B /* MessageListView.swift */,
+				A1000000000000000000012C /* MessageBubbleView.swift */,
+				A1000000000000000000012D /* ChatInputView.swift */,
 			);
 			path = Chat;
 			sourceTree = "<group>";
@@ -218,9 +264,20 @@
 		A1000000000000000000006E /* Core */ = {
 			isa = PBXGroup;
 			children = (
+				A10000000000000000000076 /* Models */,
 				A1000000000000000000006F /* Settings */,
 			);
 			path = Core;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000076 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000122 /* StreamEvent.swift */,
+				A10000000000000000000123 /* Enums.swift */,
+				A10000000000000000000124 /* ChatMessage.swift */,
+			);
+			path = Models;
 			sourceTree = "<group>";
 		};
 		A1000000000000000000006F /* Settings */ = {
@@ -236,8 +293,29 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000075 /* Grok */,
+				A10000000000000000000077 /* Session */,
+				A10000000000000000000078 /* Headless */,
 			);
 			path = Services;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000077 /* Session */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000125 /* SessionTransport.swift */,
+				A10000000000000000000126 /* SessionCoordinator.swift */,
+			);
+			path = Session;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000078 /* Headless */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000127 /* StreamingJSONParser.swift */,
+				A10000000000000000000128 /* HeadlessGrokClient.swift */,
+				A10000000000000000000129 /* HeadlessTransport.swift */,
+			);
+			path = Headless;
 			sourceTree = "<group>";
 		};
 		A10000000000000000000075 /* Grok */ = {
@@ -386,6 +464,21 @@
 				A10000000000000000000017 /* GrokProcessRunner.swift in Sources */,
 				A10000000000000000000018 /* SettingsView.swift in Sources */,
 				A10000000000000000000019 /* SettingsViewModel.swift in Sources */,
+				A1000000000000000000002B /* StreamEvent.swift in Sources */,
+				A1000000000000000000002C /* Enums.swift in Sources */,
+				A1000000000000000000002D /* ChatMessage.swift in Sources */,
+				A1000000000000000000002E /* SessionTransport.swift in Sources */,
+				A1000000000000000000002F /* SessionCoordinator.swift in Sources */,
+				A1000000000000000000003A /* StreamingJSONParser.swift in Sources */,
+				A1000000000000000000003B /* HeadlessGrokClient.swift in Sources */,
+				A1000000000000000000003C /* HeadlessTransport.swift in Sources */,
+				A1000000000000000000003D /* ChatViewModel.swift in Sources */,
+				A1000000000000000000003E /* MessageListView.swift in Sources */,
+				A1000000000000000000003F /* MessageBubbleView.swift in Sources */,
+				A1000000000000000000004A /* ChatInputView.swift in Sources */,
+				A1000000000000000000004B /* StatusBanner.swift in Sources */,
+				A1000000000000000000004C /* FolderPickerField.swift in Sources */,
+				A1000000000000000000004D /* MarkdownText.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -401,6 +494,9 @@
 				A10000000000000000000013 /* SettingsStoreTests.swift in Sources */,
 				A1000000000000000000001A /* GrokProcessRunnerTests.swift in Sources */,
 				A1000000000000000000001B /* SettingsViewModelTests.swift in Sources */,
+				A1000000000000000000001C /* StreamingJSONParserTests.swift in Sources */,
+				A1000000000000000000001D /* ChatViewModelTests.swift in Sources */,
+				A1000000000000000000001E /* SessionCoordinatorTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

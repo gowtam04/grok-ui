@@ -68,6 +68,31 @@
 
 ---
 
+## Phase 3: Headless Chat (streaming-json bootstrap)
+
+**Status:** Complete  
+**Started:** 2026-07-01  
+**Orchestrator:** `/build-orchestrator phase 3-10`
+
+**Scope:**
+- `SessionTransport.swift`, `StreamingJSONParser.swift`, `HeadlessGrokClient.swift`, `HeadlessTransport.swift`
+- `SessionCoordinator.swift` (headless-only)
+- Chat UI: `ChatView`, `ChatViewModel`, `MessageListView`, `MessageBubbleView`, `ChatInputView`
+- Components: `FolderPickerField`, `MarkdownText`, `StatusBanner`
+- `StreamEvent.swift`
+
+### Checklist
+
+- [x] Pre-flight complete
+- [x] Phase 3 tests written (35 new tests)
+- [x] Phase 3 red check
+- [x] Phase 3 test review (5 MUST-FIX applied)
+- [x] Phase 3 implementation
+- [x] Phase 3 implementation review (4 MUST-FIX + SHOULD-FIX polish)
+- [x] Phase 3 regression (84/84 tests pass) + commit
+
+---
+
 ## Upcoming Phases
 
-Phases 3–10 per `docs/architecture/implementation-plan.md` — not started.
+Phases 4–10 per `docs/architecture/implementation-plan.md` — not started.

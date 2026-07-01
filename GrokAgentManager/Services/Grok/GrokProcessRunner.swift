@@ -77,6 +77,7 @@ actor GrokProcessRunner {
         let process: Process
         let stdoutHandle: FileHandle
         let stderrHandle: FileHandle
+        let flushRemainingLine: () -> Void
 
         func waitForExit(debugLogging: Bool, stderrHandle: FileHandle) async throws {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -93,6 +94,7 @@ actor GrokProcessRunner {
 
                 process.terminationHandler = { proc in
                     stdoutHandle.readabilityHandler = nil
+                    flushRemainingLine()
                     let stderrData = stderrHandle.readDataToEndOfFile()
                     let stderr = String(data: stderrData, encoding: .utf8) ?? ""
 
@@ -203,10 +205,24 @@ actor GrokProcessRunner {
 
             let stdoutHandle = stdoutPipe.fileHandleForReading
             var lineBuffer = ""
+            var didFlushRemainingLine = false
+
+            func flushRemainingLine() {
+                guard !didFlushRemainingLine else { return }
+                didFlushRemainingLine = true
+                let remaining = lineBuffer
+                lineBuffer = ""
+                guard !remaining.isEmpty else { return }
+                onLine(remaining)
+            }
 
             stdoutHandle.readabilityHandler = { handle in
                 let data = handle.availableData
-                guard !data.isEmpty else { return }
+                if data.isEmpty {
+                    handle.readabilityHandler = nil
+                    flushRemainingLine()
+                    return
+                }
 
                 guard let chunk = String(data: data, encoding: .utf8) else { return }
                 lineBuffer.append(chunk)
@@ -229,29 +245,20 @@ actor GrokProcessRunner {
                 continuation.resume(with: result)
             }
 
-            let timeoutTask = Task {
-                try await Task.sleep(nanoseconds: UInt64(self.timeoutSeconds * 1_000_000_000))
-                if process.isRunning {
-                    stdoutHandle.readabilityHandler = nil
-                    process.terminate()
-                }
-                resumeOnce(with: .failure(GrokProcessRunnerError.timedOut(seconds: self.timeoutSeconds)))
-            }
-
             process.terminationHandler = { _ in
-                timeoutTask.cancel()
+                stdoutHandle.readabilityHandler = nil
+                flushRemainingLine()
             }
 
             do {
                 try process.run()
-                timeoutTask.cancel()
                 resumeOnce(with: .success(StreamingProcessHandle(
                     process: process,
                     stdoutHandle: stdoutHandle,
-                    stderrHandle: stderrPipe.fileHandleForReading
+                    stderrHandle: stderrPipe.fileHandleForReading,
+                    flushRemainingLine: flushRemainingLine
                 )))
             } catch {
-                timeoutTask.cancel()
                 stdoutHandle.readabilityHandler = nil
                 resumeOnce(with: .failure(GrokProcessRunnerError.launchFailed(error.localizedDescription)))
             }

@@ -1,0 +1,143 @@
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class ChatViewModel {
+    static let connectionErrorMessage = "Connection error"
+
+    var inputText = ""
+    var messages: [ChatMessage] = []
+    var isStreaming = false
+    var cwd: URL?
+
+    private let grokAvailable: Bool
+    private var errorBanner: ChatBanner?
+
+    init(grokAvailable: Bool, cwd: URL?) {
+        self.grokAvailable = grokAvailable
+        self.cwd = cwd
+    }
+
+    var canSend: Bool {
+        !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !isStreaming
+            && cwd != nil
+            && grokAvailable
+    }
+
+    var banner: ChatBanner? {
+        if !grokAvailable {
+            return .grokNotFound
+        }
+        return errorBanner
+    }
+
+    func send() async {
+        guard canSend else { return }
+
+        let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        inputText = ""
+
+        messages.append(ChatMessage(
+            id: UUID(),
+            role: .user,
+            content: trimmed,
+            isStreaming: false
+        ))
+        messages.append(ChatMessage(
+            id: UUID(),
+            role: .assistant,
+            content: "",
+            isStreaming: true
+        ))
+        isStreaming = true
+    }
+
+    func receiveStreamEvent(_ event: StreamEvent) {
+        switch event {
+        case .messageChunk(let chunk):
+            appendToCurrentAssistantMessage(chunk)
+
+        case .thoughtChunk:
+            break
+
+        case .turnComplete:
+            finishStreaming()
+
+        case .error(let integrationError):
+            finishStreaming()
+            switch integrationError {
+            case .connectionFailed(let message):
+                errorBanner = .error(message)
+            case .malformedJSON:
+                errorBanner = .error(Self.connectionErrorMessage)
+            }
+
+        case .toolCall, .toolCallUpdate, .plan:
+            break
+        }
+    }
+
+    private func appendToCurrentAssistantMessage(_ chunk: String) {
+        guard let lastIndex = messages.indices.last,
+              messages[lastIndex].role == .assistant else {
+            return
+        }
+        messages[lastIndex].content += chunk
+    }
+
+    func showError(from error: Error) {
+        errorBanner = .error(Self.userFriendlyMessage(for: error))
+    }
+
+    func abortPendingSend(restoreText: String? = nil) {
+        finishStreaming()
+
+        if let lastIndex = messages.indices.last,
+           messages[lastIndex].role == .assistant,
+           messages[lastIndex].content.isEmpty {
+            messages.removeLast()
+        }
+
+        if let lastIndex = messages.indices.last,
+           messages[lastIndex].role == .user {
+            messages.removeLast()
+        }
+
+        if let restoreText {
+            inputText = restoreText
+        }
+    }
+
+    private func finishStreaming() {
+        isStreaming = false
+        if let lastIndex = messages.indices.last,
+           messages[lastIndex].role == .assistant {
+            messages[lastIndex].isStreaming = false
+        }
+    }
+
+    private static func userFriendlyMessage(for error: Error) -> String {
+        if let coordinatorError = error as? SessionCoordinatorError {
+            switch coordinatorError {
+            case .noActiveSession:
+                return "Select a project folder before sending a message."
+            }
+        }
+
+        if let processError = error as? GrokProcessRunnerError {
+            switch processError {
+            case .timedOut(let seconds):
+                return "Grok timed out after \(Int(seconds)) seconds."
+            case .launchFailed(let message):
+                return "Could not start Grok: \(message)"
+            case .nonZeroExit(_, let stderr):
+                let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.isEmpty ? "Grok exited with an error." : trimmed
+            }
+        }
+
+        return error.localizedDescription
+    }
+}
