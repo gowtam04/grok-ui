@@ -7,6 +7,7 @@ import SwiftUI
 @Observable
 final class AppRuntimeCoordinator {
     private(set) var sessionDependencies: SessionDependencies
+    private(set) var sessionEpoch = 0
     private let sessionStore: SessionStore
     private var lastForegroundAuthCheck: Date?
 
@@ -19,7 +20,9 @@ final class AppRuntimeCoordinator {
 
     func markGrokUnavailable(appState: AppState, message: String) {
         mirrorAuthState(.error(message), appState: appState)
-        sessionDependencies = SessionDependencies.makeUnavailable(sessionStore: sessionStore)
+        replaceSessionDependencies(
+            SessionDependencies.makeUnavailable(sessionStore: sessionStore)
+        )
     }
 
     func applyGrokResolved(
@@ -41,7 +44,9 @@ final class AppRuntimeCoordinator {
 
         guard let url else {
             mirrorAuthState(.error("Grok CLI is not configured."), appState: appState)
-            sessionDependencies = SessionDependencies.makeUnavailable(sessionStore: sessionStore)
+            replaceSessionDependencies(
+                SessionDependencies.makeUnavailable(sessionStore: sessionStore)
+            )
             return
         }
 
@@ -51,17 +56,20 @@ final class AppRuntimeCoordinator {
             return
         }
 
-        sessionDependencies = await SessionDependencies.make(
-            grokFound: true,
-            grokURL: url,
-            settings: settingsStore.settings,
-            sessionStore: sessionStore
+        replaceSessionDependencies(
+            await SessionDependencies.make(
+                grokFound: true,
+                grokURL: url,
+                settings: settingsStore.settings,
+                sessionStore: sessionStore
+            )
         )
         sessionDependencies.syncSettings(settingsStore.settings)
         await runAuthCheck(authService: authService, appState: appState)
 
-        if let priorActiveSessionID,
-           let session = try? sessionStore.fetch(id: priorActiveSessionID) {
+        let sessionIDToRestore = appState.selectedSessionID ?? priorActiveSessionID
+        if let sessionIDToRestore,
+           let session = try? sessionStore.fetch(id: sessionIDToRestore) {
             do {
                 try await sessionDependencies.sessionCoordinator.selectSession(session)
                 appState.selectedSessionID = session.id
@@ -69,6 +77,11 @@ final class AppRuntimeCoordinator {
                 sessionDependencies.chatViewModel.showError(from: error)
             }
         }
+    }
+
+    private func replaceSessionDependencies(_ dependencies: SessionDependencies) {
+        sessionDependencies = dependencies
+        sessionEpoch += 1
     }
 
     func createNewSession(settingsStore: SettingsStore, appState: AppState) async {

@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct SidebarView: View {
@@ -26,11 +25,7 @@ struct SidebarView: View {
                 .padding(.vertical, 4)
 
             List {
-                Section {
-                    SessionListView()
-                } header: {
-                    projectsSectionHeader
-                }
+                SessionListView()
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
@@ -49,24 +44,6 @@ struct SidebarView: View {
         }
         .background(AppColors.railBackground)
         .onHover { isSidebarHovered = $0 }
-    }
-
-    private var projectsSectionHeader: some View {
-        HStack(spacing: 4) {
-            Text("Projects")
-                .font(AppTypography.caption())
-                .foregroundStyle(AppColors.secondaryText)
-
-            Spacer(minLength: 0)
-
-            SidebarHoverPlusButton(
-                isVisible: isSidebarHovered,
-                isEnabled: appState.grokFound,
-                help: "Add project folder"
-            ) {
-                addProjectFolder()
-            }
-        }
     }
 
     @ViewBuilder
@@ -99,39 +76,6 @@ struct SidebarView: View {
         )
     }
 
-    private func addProjectFolder() {
-        let panel = NSOpenPanel()
-        panel.title = "Add Project Folder"
-        panel.message = "Choose a folder to add to your project list."
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        panel.treatsFilePackagesAsDirectories = false
-
-        let defaultPath = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Projects", isDirectory: true)
-        panel.directoryURL = defaultPath
-
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
-              isDirectory.boolValue else {
-            return
-        }
-
-        let normalizedPath = ProjectSessionGrouper.normalizePath(url.path)
-        let existingPaths = settingsStore.settings.pinnedProjectPaths.map(ProjectSessionGrouper.normalizePath)
-        guard !existingPaths.contains(normalizedPath) else {
-            appState.expandedProjectPaths.insert(normalizedPath)
-            return
-        }
-
-        settingsStore.settings.pinnedProjectPaths.insert(normalizedPath, at: 0)
-        settingsStore.save()
-        appState.expandedProjectPaths.insert(normalizedPath)
-    }
 }
 
 private extension SidebarItem {

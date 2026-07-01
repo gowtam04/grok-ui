@@ -19,6 +19,9 @@ final class SessionCoordinator {
     private nonisolated(unsafe) var eventTask: Task<Void, Never>?
     private var streamingAssistantMessage: ChatMessage?
     private var currentTurnIndex = 0
+    private var turnCompletionContinuation: CheckedContinuation<Void, Never>?
+    private var turnDidCompleteBeforeWait = false
+    private var streamingSaveTask: Task<Void, Never>?
 
     init(
         chatViewModel: ChatViewModel,
@@ -37,6 +40,21 @@ final class SessionCoordinator {
 
     deinit {
         eventTask?.cancel()
+    }
+
+    func ensureSessionLoaded(sessionID: UUID) async throws {
+        if activeSession?.id == sessionID {
+            if !chatViewModel.isStreaming {
+                syncViewModelMessagesFromSession()
+            }
+            return
+        }
+
+        guard let session = try sessionStore.fetch(id: sessionID) else {
+            throw SessionCoordinatorError.noActiveSession
+        }
+
+        try await selectSession(session)
     }
 
     func selectSession(_ session: ChatSession) async throws {
@@ -216,8 +234,75 @@ final class SessionCoordinator {
         session.touchUpdatedAt()
         try sessionStore.save()
 
-        try await transport.sendPrompt(text)
-        captureGrokSessionId(from: transport, into: session)
+        if debugLogging {
+            DebugLog.write(
+                "sendMessage start session=\(session.id) messages=\(chatViewModel.messages.count)"
+            )
+        }
+
+        turnDidCompleteBeforeWait = false
+
+        do {
+            try await transport.sendPrompt(text)
+            captureGrokSessionId(from: transport, into: session)
+            await waitForTurnCompletion()
+        } catch {
+            if debugLogging {
+                print("[SessionCoordinator] sendPrompt failed: \(error)")
+                DebugLog.write("sendPrompt failed: \(error)")
+            }
+            let message = UserFacingErrorMapper.message(for: error)
+            finishStreamingWithError(message: message)
+            chatViewModel.receiveStreamEvent(.turnComplete(stopReason: nil))
+            chatViewModel.showError(from: error)
+            resumeTurnCompletionWaiter()
+        }
+
+        if debugLogging {
+            DebugLog.write(
+                "sendMessage end session=\(session.id) messages=\(chatViewModel.messages.count) " +
+                "assistant=\(chatViewModel.messages.last?.content.count ?? 0) chars"
+            )
+        }
+    }
+
+    private func syncViewModelMessagesFromSession() {
+        guard let session = activeSession else { return }
+        if debugLogging {
+            DebugLog.write(
+                "syncViewModelMessagesFromSession session=\(session.id) " +
+                "persisted=\(session.sortedMessages.count) vm=\(chatViewModel.messages.count)"
+            )
+        }
+        chatViewModel.loadMessages(from: session.sortedMessages, clearingErrors: false)
+    }
+
+    private func waitForTurnCompletion() async {
+        if turnDidCompleteBeforeWait {
+            turnDidCompleteBeforeWait = false
+            return
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            turnCompletionContinuation = continuation
+        }
+    }
+
+    private func resumeTurnCompletionWaiter() {
+        if let continuation = turnCompletionContinuation {
+            continuation.resume()
+            turnCompletionContinuation = nil
+        } else {
+            turnDidCompleteBeforeWait = true
+        }
+    }
+
+    private func scheduleStreamingSave() {
+        streamingSaveTask?.cancel()
+        streamingSaveTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            try? sessionStore.save()
+        }
     }
 
     private func startEventConsumption() {
@@ -238,6 +323,7 @@ final class SessionCoordinator {
             if let assistantMessage = streamingAssistantMessage {
                 assistantMessage.content += chunk
                 activeSession?.touchUpdatedAt()
+                scheduleStreamingSave()
             }
             chatViewModel.receiveStreamEvent(event)
 
@@ -257,6 +343,8 @@ final class SessionCoordinator {
             handlePlan(items)
 
         case .turnComplete:
+            streamingSaveTask?.cancel()
+            streamingSaveTask = nil
             if let assistantMessage = streamingAssistantMessage {
                 assistantMessage.isStreaming = false
                 streamingAssistantMessage = nil
@@ -266,6 +354,7 @@ final class SessionCoordinator {
             try? sessionStore.save()
             liveThought = ""
             chatViewModel.receiveStreamEvent(event)
+            resumeTurnCompletionWaiter()
 
         case .error(.malformedJSON(line: let line)):
             if debugLogging {

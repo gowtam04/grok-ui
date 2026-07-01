@@ -222,6 +222,20 @@ final class ChatViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.isStreaming)
     }
 
+    func testLoadMessagesRestoresPersistedMessagesAfterEmptyViewModel() {
+        let viewModel = makeViewModel()
+        let session = ChatSession(cwdPath: "/tmp/demo", modelId: "grok-build")
+        let user = ChatMessage(role: .user, content: "Hello", session: session, turnIndex: 0)
+        let assistant = ChatMessage(role: .assistant, content: "", session: session, turnIndex: 0)
+        session.messages = [user, assistant]
+
+        viewModel.loadMessages(from: session.sortedMessages)
+
+        XCTAssertEqual(viewModel.messages.count, 2)
+        XCTAssertEqual(viewModel.messages[0].content, "Hello")
+        XCTAssertEqual(viewModel.messages[1].role, .assistant)
+    }
+
     // MARK: - cwd
 
     func testSettingCwdEnablesSendWhenOtherGatesPass() {

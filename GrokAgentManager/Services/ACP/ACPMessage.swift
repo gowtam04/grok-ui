@@ -128,6 +128,12 @@ struct PromptContentBlock: Codable, Equatable {
     let text: String
 }
 
+/// Content block in `session/update` notifications (grok 0.2.77+).
+struct ACPContentBlock: Codable, Equatable {
+    let type: String
+    let text: String?
+}
+
 struct SessionPromptResult: Codable, Equatable {
     let stopReason: String?
 }
@@ -153,6 +159,7 @@ struct ACPPlanItem: Codable, Equatable {
 struct SessionUpdatePayload: Codable, Equatable {
     let sessionUpdate: String
     let text: String?
+    let content: ACPContentBlock?
     let tool: String?
     let title: String?
     let status: String?
@@ -162,9 +169,22 @@ struct SessionUpdatePayload: Codable, Equatable {
     let isSubagent: Bool?
     let items: [ACPPlanItem]?
 
+    /// Resolved streaming text from either legacy `text` or grok 0.2.77 `content` blocks.
+    var resolvedChunkText: String {
+        if let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            return text
+        }
+        if let blockText = content?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !blockText.isEmpty {
+            return blockText
+        }
+        return ""
+    }
+
     init(
         sessionUpdate: String,
         text: String? = nil,
+        content: ACPContentBlock? = nil,
         tool: String? = nil,
         title: String? = nil,
         status: String? = nil,
@@ -176,6 +196,7 @@ struct SessionUpdatePayload: Codable, Equatable {
     ) {
         self.sessionUpdate = sessionUpdate
         self.text = text
+        self.content = content
         self.tool = tool
         self.title = title
         self.status = status
@@ -190,6 +211,7 @@ struct SessionUpdatePayload: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         sessionUpdate = try container.decode(String.self, forKey: .sessionUpdate)
         text = try container.decodeIfPresent(String.self, forKey: .text)
+        content = try container.decodeIfPresent(ACPContentBlock.self, forKey: .content)
         tool = try container.decodeIfPresent(String.self, forKey: .tool)
         title = try container.decodeIfPresent(String.self, forKey: .title)
         status = try container.decodeIfPresent(String.self, forKey: .status)
@@ -204,6 +226,7 @@ struct SessionUpdatePayload: Codable, Equatable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(sessionUpdate, forKey: .sessionUpdate)
         try container.encodeIfPresent(text, forKey: .text)
+        try container.encodeIfPresent(content, forKey: .content)
         try container.encodeIfPresent(tool, forKey: .tool)
         try container.encodeIfPresent(title, forKey: .title)
         try container.encodeIfPresent(status, forKey: .status)
@@ -217,6 +240,7 @@ struct SessionUpdatePayload: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case sessionUpdate
         case text
+        case content
         case tool
         case title
         case status

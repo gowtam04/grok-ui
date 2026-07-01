@@ -1,8 +1,15 @@
 import SwiftUI
 
 struct ActivityPanelView: View {
-    @Environment(SessionCoordinator.self) private var sessionCoordinator
-    @Environment(ChatViewModel.self) private var chatViewModel
+    @Environment(AppRuntimeCoordinator.self) private var runtimeCoordinator
+
+    private var sessionCoordinator: SessionCoordinator {
+        runtimeCoordinator.sessionDependencies.sessionCoordinator
+    }
+
+    private var chatViewModel: ChatViewModel {
+        runtimeCoordinator.sessionDependencies.chatViewModel
+    }
 
     var body: some View {
         ScrollView {

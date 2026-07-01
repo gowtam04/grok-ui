@@ -81,4 +81,44 @@ final class ProjectSessionGrouperTests: XCTestCase {
         let normalized = ProjectSessionGrouper.normalizePath("/tmp/oak/")
         XCTAssertFalse(normalized.hasSuffix("/"))
     }
+
+    func testLayoutSeparatesChatsFromProjects() {
+        let chatSession = ChatSession(
+            cwdPath: "/tmp/default",
+            modelId: "grok-build",
+            title: "General chat",
+            updatedAt: Date(timeIntervalSince1970: 300)
+        )
+        let projectSession = ChatSession(
+            cwdPath: "/tmp/oak",
+            modelId: "grok-build",
+            title: "Project task",
+            updatedAt: Date(timeIntervalSince1970: 100)
+        )
+
+        let layout = ProjectSessionGrouper.layout(
+            [chatSession, projectSession],
+            pinnedPaths: ["/tmp/default", "/tmp/empty"],
+            chatsCwdPath: "/tmp/default"
+        )
+
+        XCTAssertEqual(layout.projects.count, 2)
+        XCTAssertEqual(layout.projects[0].projectName, "oak")
+        XCTAssertEqual(layout.projects[1].projectName, "empty")
+        XCTAssertTrue(layout.chats.isChats)
+        XCTAssertEqual(layout.chats.projectName, "Chats")
+        XCTAssertEqual(layout.chats.sessions.map(\.title), ["General chat"])
+    }
+
+    func testLayoutExcludesChatsPathFromPinnedProjects() {
+        let layout = ProjectSessionGrouper.layout(
+            [],
+            pinnedPaths: ["/tmp/default", "/tmp/oak"],
+            chatsCwdPath: "/tmp/default"
+        )
+
+        XCTAssertEqual(layout.projects.map(\.projectName), ["oak"])
+        XCTAssertEqual(layout.chats.projectName, "Chats")
+        XCTAssertTrue(layout.chats.sessions.isEmpty)
+    }
 }

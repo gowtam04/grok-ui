@@ -82,18 +82,29 @@ final class SessionCoordinatorTests: XCTestCase {
     // MARK: - sendMessage
 
     func testSendMessageRoutesPromptThroughTransport() async throws {
-        let (coordinator, chatViewModel, transport, _) = makeCoordinator()
+        let mockTransport = makeMockTransport()
+        mockTransport.autoEmitTurnComplete = false
+
+        let (coordinator, chatViewModel, transport, _) = makeCoordinator(transport: mockTransport)
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
 
         chatViewModel.inputText = "Explain SessionCoordinator"
-        try await coordinator.sendMessage("Explain SessionCoordinator")
 
-        XCTAssertEqual(transport.sendPromptCalls, ["Explain SessionCoordinator"])
+        let sendTask = Task {
+            try await coordinator.sendMessage("Explain SessionCoordinator")
+        }
+
+        await waitUntil { transport.sendPromptCalls == ["Explain SessionCoordinator"] }
+
         XCTAssertEqual(chatViewModel.inputText, "")
         XCTAssertEqual(chatViewModel.messages.count, 2)
         XCTAssertEqual(chatViewModel.messages[0].role, .user)
         XCTAssertEqual(chatViewModel.messages[0].content, "Explain SessionCoordinator")
         XCTAssertTrue(chatViewModel.isStreaming)
+
+        transport.emit(.turnComplete(stopReason: "end_turn"))
+        try await sendTask.value
+        XCTAssertFalse(chatViewModel.isStreaming)
     }
 
     func testSendMessageRequiresCwd() async {
@@ -114,9 +125,14 @@ final class SessionCoordinatorTests: XCTestCase {
     // MARK: - event routing
 
     func testMessageChunkFromTransportUpdatesChatViewModel() async throws {
-        let (coordinator, chatViewModel, transport, _) = makeCoordinator()
+        let mockTransport = makeMockTransport()
+        mockTransport.autoEmitTurnComplete = false
+
+        let (coordinator, chatViewModel, transport, _) = makeCoordinator(transport: mockTransport)
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
-        try await coordinator.sendMessage("Hi")
+
+        let sendTask = Task { try await coordinator.sendMessage("Hi") }
+        await waitUntil { transport.sendPromptCalls == ["Hi"] }
 
         transport.emit(.messageChunk("Hello"))
         transport.emit(.messageChunk(" Grok"))
@@ -127,12 +143,20 @@ final class SessionCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(chatViewModel.messages.last?.role, .assistant)
         XCTAssertTrue(chatViewModel.isStreaming)
+
+        transport.emit(.turnComplete(stopReason: "end_turn"))
+        try await sendTask.value
     }
 
     func testThoughtChunkFromTransportUpdatesLiveThought() async throws {
-        let (coordinator, _, transport, _) = makeCoordinator()
+        let mockTransport = makeMockTransport()
+        mockTransport.autoEmitTurnComplete = false
+
+        let (coordinator, _, transport, _) = makeCoordinator(transport: mockTransport)
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
-        try await coordinator.sendMessage("Think about this")
+
+        let sendTask = Task { try await coordinator.sendMessage("Think about this") }
+        await waitUntil { transport.sendPromptCalls == ["Think about this"] }
 
         transport.emit(.thoughtChunk("Considering options"))
         transport.emit(.thoughtChunk("…"))
@@ -140,20 +164,28 @@ final class SessionCoordinatorTests: XCTestCase {
         await waitUntil {
             coordinator.liveThought == "Considering options…"
         }
+
+        transport.emit(.turnComplete(stopReason: "end_turn"))
+        try await sendTask.value
     }
 
     func testTurnCompleteFromTransportClearsStreamingState() async throws {
-        let (coordinator, chatViewModel, transport, _) = makeCoordinator()
+        let mockTransport = makeMockTransport()
+        mockTransport.autoEmitTurnComplete = false
+
+        let (coordinator, chatViewModel, transport, _) = makeCoordinator(transport: mockTransport)
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
-        try await coordinator.sendMessage("Done?")
+
+        let sendTask = Task { try await coordinator.sendMessage("Done?") }
+        await waitUntil { transport.sendPromptCalls == ["Done?"] }
 
         transport.emit(.messageChunk("Yes"))
         transport.emit(.turnComplete(stopReason: "end_turn"))
 
-        await waitUntil {
-            !chatViewModel.isStreaming && coordinator.liveThought.isEmpty
-        }
+        try await sendTask.value
 
+        XCTAssertFalse(chatViewModel.isStreaming)
+        XCTAssertTrue(coordinator.liveThought.isEmpty)
         XCTAssertEqual(chatViewModel.messages.last?.content, "Yes")
         XCTAssertFalse(chatViewModel.messages.last?.isStreaming ?? true)
     }
@@ -195,11 +227,18 @@ final class SessionCoordinatorTests: XCTestCase {
     }
 
     func testTransportErrorSurfacesInChatViewModelBanner() async throws {
-        let (coordinator, chatViewModel, transport, _) = makeCoordinator()
+        let mockTransport = makeMockTransport()
+        mockTransport.autoEmitTurnComplete = false
+
+        let (coordinator, chatViewModel, transport, _) = makeCoordinator(transport: mockTransport)
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
-        try await coordinator.sendMessage("Trigger error")
+
+        let sendTask = Task { try await coordinator.sendMessage("Trigger error") }
+        await waitUntil { transport.sendPromptCalls == ["Trigger error"] }
 
         transport.emit(.error(.connectionFailed("process exited")))
+        transport.emit(.turnComplete(stopReason: nil as String?))
+        try await sendTask.value
 
         await waitUntil {
             chatViewModel.banner == .connectionLost("process exited")
@@ -209,17 +248,120 @@ final class SessionCoordinatorTests: XCTestCase {
     }
 
     func testTransportMalformedJSONErrorSurfacesInChatViewModelBanner() async throws {
-        let (coordinator, chatViewModel, transport, _) = makeCoordinator()
+        let mockTransport = makeMockTransport()
+        mockTransport.autoEmitTurnComplete = false
+
+        let (coordinator, chatViewModel, transport, _) = makeCoordinator(transport: mockTransport)
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
-        try await coordinator.sendMessage("Trigger malformed JSON")
+
+        let sendTask = Task { try await coordinator.sendMessage("Trigger malformed JSON") }
+        await waitUntil { transport.sendPromptCalls == ["Trigger malformed JSON"] }
 
         transport.emit(.error(.malformedJSON(line: "bad")))
+        transport.emit(.turnComplete(stopReason: nil as String?))
+        try await sendTask.value
 
         await waitUntil {
             chatViewModel.banner == .error(ChatViewModel.connectionErrorMessage)
         }
 
         XCTAssertFalse(chatViewModel.isStreaming)
+    }
+
+    func testEnsureSessionLoadedReloadsPersistedMessagesForActiveSession() async throws {
+        let (coordinator, chatViewModel, _, store) = makeCoordinator()
+        try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
+        let session = try XCTUnwrap(coordinator.activeSession)
+        _ = try store.appendMessage(to: session, role: .user, content: "Stored", isStreaming: false)
+        try store.save()
+
+        chatViewModel.messages = []
+
+        try await coordinator.ensureSessionLoaded(sessionID: session.id)
+
+        XCTAssertEqual(chatViewModel.messages.count, 1)
+        XCTAssertEqual(chatViewModel.messages[0].content, "Stored")
+    }
+
+    func testSendMessagePromptFailureKeepsPersistedMessagesInViewModel() async throws {
+        let transport = makeMockTransport()
+        transport.sendPromptError = ACPClientError.processTerminated
+
+        let (coordinator, chatViewModel, _, store) = makeCoordinator(transport: transport)
+        try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
+        try await coordinator.sendMessage("Hello")
+
+        XCTAssertEqual(chatViewModel.messages.count, 2)
+        XCTAssertEqual(chatViewModel.messages[0].role, .user)
+        XCTAssertEqual(chatViewModel.messages[0].content, "Hello")
+        XCTAssertFalse(chatViewModel.isStreaming)
+        XCTAssertNotNil(chatViewModel.toastBanner)
+
+        let persisted = try XCTUnwrap(coordinator.activeSession)
+        XCTAssertEqual(persisted.sortedMessages.count, 2)
+        XCTAssertEqual(persisted.sortedMessages[0].content, "Hello")
+        try store.save()
+    }
+
+    func testSendMessagePreservesStreamedAssistantTextAfterPromptReturns() async throws {
+        let mockTransport = makeMockTransport()
+        mockTransport.sendPromptHandler = { _, emit in
+            emit(.messageChunk("Hello"))
+            emit(.messageChunk(" Grok"))
+            emit(.turnComplete(stopReason: "end_turn"))
+        }
+
+        let (coordinator, chatViewModel, _, _) = makeCoordinator(transport: mockTransport)
+        try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
+
+        try await coordinator.sendMessage("Hi")
+
+        XCTAssertEqual(chatViewModel.messages.last?.content, "Hello Grok")
+        XCTAssertFalse(chatViewModel.isStreaming)
+    }
+
+    func testSendMessageChunkPersistsToSwiftDataDuringStream() async throws {
+        let mockTransport = makeMockTransport()
+        mockTransport.sendPromptHandler = { _, emit in
+            emit(.messageChunk("Persisted"))
+            emit(.turnComplete(stopReason: "end_turn"))
+        }
+
+        let (coordinator, _, _, store) = makeCoordinator(transport: mockTransport)
+        try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
+
+        try await coordinator.sendMessage("Hi")
+
+        let session = try XCTUnwrap(coordinator.activeSession)
+        let assistant = try XCTUnwrap(session.sortedMessages.last { $0.role == .assistant })
+        XCTAssertEqual(assistant.content, "Persisted")
+        try store.save()
+    }
+
+    func testEnsureSessionLoadedSkipsSyncWhileStreaming() async throws {
+        let mockTransport = makeMockTransport()
+        mockTransport.autoEmitTurnComplete = false
+
+        let (coordinator, chatViewModel, transport, store) = makeCoordinator(transport: mockTransport)
+        try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
+        let session = try XCTUnwrap(coordinator.activeSession)
+
+        let sendTask = Task { try await coordinator.sendMessage("Streaming") }
+        await waitUntil { transport.sendPromptCalls == ["Streaming"] }
+
+        transport.emit(.messageChunk("Partial"))
+        await waitUntil { chatViewModel.messages.last?.content == "Partial" }
+
+        let messageCountBeforeEnsure = chatViewModel.messages.count
+        try await coordinator.ensureSessionLoaded(sessionID: session.id)
+
+        XCTAssertEqual(chatViewModel.messages.count, messageCountBeforeEnsure)
+        XCTAssertEqual(chatViewModel.messages.last?.content, "Partial")
+
+        transport.emit(.turnComplete(stopReason: "end_turn"))
+        try await sendTask.value
+        XCTAssertEqual(chatViewModel.messages.last?.content, "Partial")
+        try store.save()
     }
 }
 
@@ -234,6 +376,9 @@ private final class MockHeadlessTransport: SessionTransport {
     private(set) var createSessionCalls: [(cwd: URL, agentName: String?, model: String)] = []
     private(set) var loadSessionCalls: [(grokSessionId: String, cwd: URL)] = []
     private(set) var sendPromptCalls: [String] = []
+    var sendPromptError: Error?
+    var autoEmitTurnComplete = true
+    var sendPromptHandler: ((String, (StreamEvent) -> Void) async throws -> Void)?
 
     private var continuation: AsyncStream<StreamEvent>.Continuation?
     private let stream: AsyncStream<StreamEvent>
@@ -268,6 +413,16 @@ private final class MockHeadlessTransport: SessionTransport {
 
     func sendPrompt(_ text: String) async throws {
         sendPromptCalls.append(text)
+        if let sendPromptError {
+            throw sendPromptError
+        }
+        if let sendPromptHandler {
+            try await sendPromptHandler(text) { self.emit($0) }
+            return
+        }
+        if autoEmitTurnComplete {
+            emit(.turnComplete(stopReason: "end_turn"))
+        }
     }
 
     func disconnect() {

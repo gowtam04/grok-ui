@@ -56,9 +56,13 @@ struct ACPStreamParser {
 
         switch update.sessionUpdate {
         case "agent_message_chunk":
-            return [.messageChunk(update.text ?? "")]
+            let chunk = update.resolvedChunkText
+            guard !chunk.isEmpty else { return [] }
+            return [.messageChunk(chunk)]
         case "agent_thought_chunk":
-            return [.thoughtChunk(update.text ?? "")]
+            let chunk = update.resolvedChunkText
+            guard !chunk.isEmpty else { return [] }
+            return [.thoughtChunk(chunk)]
         case "tool_call":
             return [.toolCall(toolCallPayload(from: update))]
         case "tool_call_update":

@@ -20,20 +20,16 @@ struct GrokAgentManagerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainWindowView()
-                .environment(appState)
-                .environment(settingsStore)
-                .environment(sessionStore)
-                .environment(agentStore)
-                .environment(runtimeCoordinator)
-                .environment(runtimeCoordinator.sessionDependencies.chatViewModel)
-                .environment(runtimeCoordinator.sessionDependencies.sessionCoordinator)
-                .environment(runtimeCoordinator.sessionDependencies.permissionHandler)
-                .environment(\.grokAuthService, authService)
-                .modelContainer(modelContainer)
-                .task {
-                    await resolveGrokOnLaunch()
-                }
+            AppRootView(
+                runtimeCoordinator: runtimeCoordinator,
+                appState: appState,
+                settingsStore: settingsStore,
+                sessionStore: sessionStore,
+                agentStore: agentStore,
+                authService: authService,
+                modelContainer: modelContainer,
+                resolveGrokOnLaunch: resolveGrokOnLaunch
+            )
         }
         .defaultSize(width: 1200, height: 800)
     }
@@ -87,6 +83,48 @@ struct GrokAgentManagerApp: App {
                 message: "Grok CLI validation failed."
             )
         }
+    }
+}
+
+private struct AppRootView: View {
+    let runtimeCoordinator: AppRuntimeCoordinator
+    let appState: AppState
+    let settingsStore: SettingsStore
+    let sessionStore: SessionStore
+    let agentStore: AgentStore
+    let authService: GrokAuthService
+    let modelContainer: ModelContainer
+    let resolveGrokOnLaunch: @MainActor () async -> Void
+
+    var body: some View {
+        ZStack {
+            MainWindowView()
+                .environment(appState)
+                .environment(settingsStore)
+                .environment(sessionStore)
+                .environment(agentStore)
+                .environment(runtimeCoordinator)
+                .environment(runtimeCoordinator.sessionDependencies.chatViewModel)
+                .environment(runtimeCoordinator.sessionDependencies.sessionCoordinator)
+                .environment(runtimeCoordinator.sessionDependencies.permissionHandler)
+                .environment(\.grokAuthService, authService)
+                .modelContainer(modelContainer)
+
+            LaunchTaskView(action: resolveGrokOnLaunch)
+        }
+    }
+}
+
+/// Runs launch resolution once without being cancelled when `sessionEpoch` rebuilds the window tree.
+private struct LaunchTaskView: View {
+    let action: @MainActor () async -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .task {
+                await action()
+            }
     }
 }
 

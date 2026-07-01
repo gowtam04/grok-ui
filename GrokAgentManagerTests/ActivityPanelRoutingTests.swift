@@ -40,7 +40,9 @@ final class ActivityPanelRoutingTests: XCTestCase {
     func testToolCallSequencePersistsStatusTransitions() async throws {
         let (coordinator, transport, store) = makeCoordinator()
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
-        try await coordinator.sendMessage("Inspect repository")
+
+        let sendTask = Task { try await coordinator.sendMessage("Inspect repository") }
+        await waitUntil { transport.sendPromptCalls == ["Inspect repository"] }
 
         transport.emit(
             .toolCall(
@@ -101,12 +103,17 @@ final class ActivityPanelRoutingTests: XCTestCase {
         XCTAssertEqual(persisted?.toolEvents.first?.status, .completed)
         XCTAssertEqual(persisted?.toolEvents.first?.outputSummary, "Read 42 lines from README.md")
         XCTAssertNotNil(persisted?.toolEvents.first?.completedAt)
+
+        transport.emit(.turnComplete(stopReason: "end_turn"))
+        try await sendTask.value
     }
 
     func testPlanEventReplacesEntriesForTurnAndUpdatesLivePlan() async throws {
         let (coordinator, transport, store) = makeCoordinator()
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
-        try await coordinator.sendMessage("Plan this feature")
+
+        let sendTask = Task { try await coordinator.sendMessage("Plan this feature") }
+        await waitUntil { transport.sendPromptCalls == ["Plan this feature"] }
 
         transport.emit(
             .plan([
@@ -138,12 +145,17 @@ final class ActivityPanelRoutingTests: XCTestCase {
         let persisted = try store.fetch(id: session.id)
         XCTAssertEqual(persisted?.planEntries.count, 2)
         XCTAssertTrue(persisted?.planEntries.allSatisfy { $0.status == .completed } ?? false)
+
+        transport.emit(.turnComplete(stopReason: "end_turn"))
+        try await sendTask.value
     }
 
     func testSendMessageClearsLiveThoughtAndPlanForNewTurn() async throws {
         let (coordinator, transport, _) = makeCoordinator()
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
-        try await coordinator.sendMessage("First turn")
+
+        let firstSendTask = Task { try await coordinator.sendMessage("First turn") }
+        await waitUntil { transport.sendPromptCalls == ["First turn"] }
 
         transport.emit(
             .plan([
@@ -161,8 +173,12 @@ final class ActivityPanelRoutingTests: XCTestCase {
         await waitUntil {
             coordinator.liveThought.isEmpty && coordinator.livePlan.count == 1
         }
+        try await firstSendTask.value
 
-        try await coordinator.sendMessage("Second turn")
+        let secondSendTask = Task { try await coordinator.sendMessage("Second turn") }
+        await waitUntil { transport.sendPromptCalls.count == 2 }
+        transport.emit(.turnComplete(stopReason: "end_turn"))
+        try await secondSendTask.value
 
         XCTAssertTrue(coordinator.livePlan.isEmpty)
         XCTAssertTrue(coordinator.liveThought.isEmpty)
@@ -171,7 +187,9 @@ final class ActivityPanelRoutingTests: XCTestCase {
     func testThoughtChunkUpdatesLiveThoughtForActivityPanel() async throws {
         let (coordinator, transport, _) = makeCoordinator()
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
-        try await coordinator.sendMessage("Think")
+
+        let sendTask = Task { try await coordinator.sendMessage("Think") }
+        await waitUntil { transport.sendPromptCalls == ["Think"] }
 
         transport.emit(.thoughtChunk("Considering "))
         transport.emit(.thoughtChunk("options"))
@@ -179,6 +197,9 @@ final class ActivityPanelRoutingTests: XCTestCase {
         await waitUntil {
             coordinator.liveThought == "Considering options"
         }
+
+        transport.emit(.turnComplete(stopReason: "end_turn"))
+        try await sendTask.value
     }
 }
 
@@ -187,6 +208,7 @@ final class ActivityPanelRoutingTests: XCTestCase {
 @MainActor
 private final class MockActivityTransport: SessionTransport {
     var grokSessionId: String?
+    private(set) var sendPromptCalls: [String] = []
 
     private var continuation: AsyncStream<StreamEvent>.Continuation?
     private let stream: AsyncStream<StreamEvent>
@@ -213,7 +235,9 @@ private final class MockActivityTransport: SessionTransport {
         self.grokSessionId = grokSessionId
     }
 
-    func sendPrompt(_ text: String) async throws {}
+    func sendPrompt(_ text: String) async throws {
+        sendPromptCalls.append(text)
+    }
 
     func disconnect() {}
 

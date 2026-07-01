@@ -98,10 +98,12 @@ final class ChatViewModel {
         self.isAuthChecking = isChecking
     }
 
-    func loadMessages(from persisted: [ChatMessage]) {
+    func loadMessages(from persisted: [ChatMessage], clearingErrors: Bool = true) {
         messages = persisted.map(ChatMessageItem.init(from:))
         isStreaming = persisted.contains { $0.isStreaming }
-        errorBanner = nil
+        if clearingErrors {
+            errorBanner = nil
+        }
     }
 
     func showResumeFailure(message: String) {

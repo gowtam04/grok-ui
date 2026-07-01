@@ -43,6 +43,7 @@ struct MessageListView: View {
                 scrollToBottom(proxy, animated: false)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var emptyState: some View {

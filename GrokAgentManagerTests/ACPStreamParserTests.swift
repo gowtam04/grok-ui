@@ -146,6 +146,62 @@ final class ACPStreamParserTests: XCTestCase {
         )
     }
 
+    func testParseLineRecognizesGrok077ContentBlockMessageChunk() {
+        let line = """
+        {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello world"}}}}
+        """
+
+        let result = parser.parseLine(line)
+
+        guard case .notification(let method, let notification) = result else {
+            return XCTFail("Expected notification, got \(result)")
+        }
+
+        XCTAssertEqual(method, "session/update")
+        XCTAssertEqual(notification.update.resolvedChunkText, "hello world")
+        XCTAssertEqual(
+            ACPStreamParser.streamEvents(from: notification),
+            [.messageChunk("hello world")]
+        )
+    }
+
+    func testStreamEventsMapsGrok077ContentBlockThoughtChunk() {
+        let notification = SessionUpdateNotification(
+            sessionId: "sess-1",
+            update: SessionUpdatePayload(
+                sessionUpdate: "agent_thought_chunk",
+                content: ACPContentBlock(type: "text", text: "Thinking"),
+                tool: nil,
+                title: nil,
+                status: nil,
+                toolCallId: nil,
+                result: nil
+            )
+        )
+
+        XCTAssertEqual(
+            ACPStreamParser.streamEvents(from: notification),
+            [.thoughtChunk("Thinking")]
+        )
+    }
+
+    func testStreamEventsSkipsEmptyContentBlockChunks() {
+        let notification = SessionUpdateNotification(
+            sessionId: "sess-1",
+            update: SessionUpdatePayload(
+                sessionUpdate: "agent_message_chunk",
+                content: ACPContentBlock(type: "text", text: "   "),
+                tool: nil,
+                title: nil,
+                status: nil,
+                toolCallId: nil,
+                result: nil
+            )
+        )
+
+        XCTAssertEqual(ACPStreamParser.streamEvents(from: notification), [])
+    }
+
     func testStreamEventsMapsAgentThoughtChunk() {
         let notification = SessionUpdateNotification(
             sessionId: "sess-1",

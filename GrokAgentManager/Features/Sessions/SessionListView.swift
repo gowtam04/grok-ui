@@ -1,3 +1,4 @@
+import AppKit
 import SwiftData
 import SwiftUI
 
@@ -15,13 +16,19 @@ private struct PendingProjectDeletion: Identifiable {
 
 struct SessionListView: View {
     @Environment(AppState.self) private var appState
-    @Environment(SessionCoordinator.self) private var sessionCoordinator
     @Environment(SessionStore.self) private var sessionStore
     @Environment(AgentStore.self) private var agentStore
-    @Environment(ChatViewModel.self) private var chatViewModel
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(AppRuntimeCoordinator.self) private var runtimeCoordinator
     @Environment(\.sidebarIsHovered) private var sidebarIsHovered
+
+    private var sessionCoordinator: SessionCoordinator {
+        runtimeCoordinator.sessionDependencies.sessionCoordinator
+    }
+
+    private var chatViewModel: ChatViewModel {
+        runtimeCoordinator.sessionDependencies.chatViewModel
+    }
 
     @Query(sort: \ChatSession.updatedAt, order: .reverse) private var sessions: [ChatSession]
 
@@ -34,117 +41,232 @@ struct SessionListView: View {
         ProjectSessionGrouper.filter(sessions, query: appState.sidebarSearchQuery)
     }
 
-    private var projectGroups: [ProjectSessionGroup] {
-        let groups = ProjectSessionGrouper.group(
+    private var sidebarLayout: SessionSidebarLayout {
+        let layout = ProjectSessionGrouper.layout(
             filteredSessions,
-            pinnedPaths: settingsStore.settings.pinnedProjectPaths
+            pinnedPaths: settingsStore.settings.pinnedProjectPaths,
+            chatsCwdPath: settingsStore.settings.defaultCwd
         )
         let trimmed = appState.sidebarSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return groups }
+        guard !trimmed.isEmpty else { return layout }
 
         let needle = trimmed.lowercased()
-        return groups.filter { group in
+        let filteredProjects = layout.projects.filter { group in
             !group.sessions.isEmpty
                 || group.projectName.lowercased().contains(needle)
                 || group.cwdPath.lowercased().contains(needle)
         }
+
+        let chatsMatchesQuery = layout.chats.projectName.lowercased().contains(needle)
+            || layout.chats.cwdPath.lowercased().contains(needle)
+        let filteredChatSessions = chatsMatchesQuery
+            ? layout.chats.sessions
+            : layout.chats.sessions.filter { session in
+                session.title.lowercased().contains(needle)
+                    || (session.agentName?.lowercased().contains(needle) ?? false)
+            }
+        let filteredChats = ProjectSessionGroup(
+            id: layout.chats.id,
+            projectName: layout.chats.projectName,
+            cwdPath: layout.chats.cwdPath,
+            sessions: filteredChatSessions,
+            isChats: true
+        )
+
+        return SessionSidebarLayout(projects: filteredProjects, chats: filteredChats)
     }
 
     var body: some View {
-        sessionListContent
-            .modifier(RenameSessionAlertModifier(
-                sessionPendingRename: $sessionPendingRename,
-                renameDraftTitle: $renameDraftTitle,
-                onSave: saveRename
-            ))
-            .modifier(DeleteSessionAlertModifier(
-                pendingSessionDeletion: $pendingSessionDeletion,
-                onConfirm: confirmDelete
-            ))
-            .modifier(DeleteProjectAlertModifier(
-                pendingProjectDeletion: $pendingProjectDeletion,
-                message: deleteProjectMessage,
-                onConfirm: confirmDeleteProject
-            ))
-            .onAppear {
-                ensureProjectsExpanded()
-            }
-            .onChange(of: filteredSessions.count) { _, _ in
-                ensureProjectsExpanded()
-            }
-    }
-
-    @ViewBuilder
-    private var sessionListContent: some View {
-        if sessions.isEmpty && settingsStore.settings.pinnedProjectPaths.isEmpty {
-            emptyState
-        } else if projectGroups.isEmpty {
-            noSearchResults
-        } else {
-            projectGroupList
+        Group {
+            projectsSection
+            chatsSection
+        }
+        .modifier(RenameSessionAlertModifier(
+            sessionPendingRename: $sessionPendingRename,
+            renameDraftTitle: $renameDraftTitle,
+            onSave: saveRename
+        ))
+        .modifier(DeleteSessionAlertModifier(
+            pendingSessionDeletion: $pendingSessionDeletion,
+            onConfirm: confirmDelete
+        ))
+        .modifier(DeleteProjectAlertModifier(
+            pendingProjectDeletion: $pendingProjectDeletion,
+            message: deleteProjectMessage,
+            onConfirm: confirmDeleteProject
+        ))
+        .onAppear {
+            ensureGroupsExpanded()
+        }
+        .onChange(of: filteredSessions.count) { _, _ in
+            ensureGroupsExpanded()
         }
     }
 
-    private var projectGroupList: some View {
-        ForEach(projectGroups) { group in
-            DisclosureGroup(
-                isExpanded: expandedBinding(for: group.id)
-            ) {
-                ForEach(group.sessions, id: \.id) { session in
-                    SessionRowView(
-                        session: session,
-                        isSelected: appState.selectedSessionID == session.id,
-                        isAgentMissing: isAgentMissing(session.agentName)
-                    )
-                    .listRowInsets(EdgeInsets(top: 1, leading: 16, bottom: 1, trailing: 8))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .onTapGesture {
-                        selectSession(session)
-                    }
-                    .contextMenu {
-                        Button("Rename") {
-                            beginRename(session)
-                        }
-
-                        Button("Delete") {
-                            pendingSessionDeletion = PendingSessionDeletion(
-                                id: session.id,
-                                title: session.title
-                            )
-                        }
-                    }
+    private var projectsSection: some View {
+        Section {
+            if sessions.isEmpty && settingsStore.settings.pinnedProjectPaths.isEmpty {
+                emptyState
+            } else if sidebarLayout.projects.isEmpty && hasActiveSearch {
+                noSearchResults
+            } else if sidebarLayout.projects.isEmpty {
+                noProjectsState
+            } else {
+                ForEach(sidebarLayout.projects) { group in
+                    projectGroupRow(group)
                 }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(group.projectName)
-                        .font(AppTypography.callout())
-                        .fontWeight(.medium)
+            }
+        } header: {
+            projectsSectionHeader
+        }
+    }
 
-                    if !group.sessions.isEmpty {
-                        Text("\(group.sessions.count)")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundStyle(AppColors.secondaryText)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(AppColors.separator.opacity(0.4))
-                            .clipShape(Capsule())
-                    }
-
-                    Spacer(minLength: 0)
-
-                    SidebarHoverPlusButton(
-                        isVisible: sidebarIsHovered,
-                        isEnabled: appState.grokFound,
-                        help: "New session in \(group.projectName)"
-                    ) {
-                        Task {
-                            await createNewSession(in: group.cwdPath)
-                        }
-                    }
+    private var chatsSection: some View {
+        Section {
+            ForEach(sidebarLayout.chats.sessions, id: \.id) { session in
+                SessionRowView(
+                    session: session,
+                    isSelected: appState.selectedSessionID == session.id,
+                    isAgentMissing: isAgentMissing(session.agentName),
+                    showsProjectBadge: false
+                )
+                .listRowInsets(EdgeInsets(top: 1, leading: 16, bottom: 1, trailing: 8))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .onTapGesture {
+                    selectSession(session)
                 }
                 .contextMenu {
-                    Button("Delete Project", role: .destructive) {
+                    Button("Rename") {
+                        beginRename(session)
+                    }
+
+                    Button("Delete") {
+                        pendingSessionDeletion = PendingSessionDeletion(
+                            id: session.id,
+                            title: session.title
+                        )
+                    }
+                }
+            }
+        } header: {
+            chatsSectionHeader
+        }
+    }
+
+    private var chatsSectionHeader: some View {
+        HStack(spacing: 4) {
+            Text(ProjectSessionGrouper.chatsDisplayName)
+                .font(AppTypography.caption())
+                .foregroundStyle(AppColors.secondaryText)
+
+            if !sidebarLayout.chats.sessions.isEmpty {
+                Text("\(sidebarLayout.chats.sessions.count)")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(AppColors.secondaryText)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(AppColors.separator.opacity(0.4))
+                    .clipShape(Capsule())
+            }
+
+            Spacer(minLength: 0)
+
+            SidebarHoverPlusButton(
+                isVisible: sidebarIsHovered,
+                isEnabled: appState.grokFound,
+                help: "New chat"
+            ) {
+                Task {
+                    await createNewSession(in: sidebarLayout.chats.cwdPath)
+                }
+            }
+        }
+    }
+
+    private var projectsSectionHeader: some View {
+        HStack(spacing: 4) {
+            Text("Projects")
+                .font(AppTypography.caption())
+                .foregroundStyle(AppColors.secondaryText)
+
+            Spacer(minLength: 0)
+
+            SidebarHoverPlusButton(
+                isVisible: sidebarIsHovered,
+                isEnabled: appState.grokFound,
+                help: "Add project folder"
+            ) {
+                addProjectFolder()
+            }
+        }
+    }
+
+    private var hasActiveSearch: Bool {
+        !appState.sidebarSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    @ViewBuilder
+    private func projectGroupRow(_ group: ProjectSessionGroup) -> some View {
+        DisclosureGroup(
+            isExpanded: expandedBinding(for: group.id)
+        ) {
+            ForEach(group.sessions, id: \.id) { session in
+                SessionRowView(
+                    session: session,
+                    isSelected: appState.selectedSessionID == session.id,
+                    isAgentMissing: isAgentMissing(session.agentName)
+                )
+                .listRowInsets(EdgeInsets(top: 1, leading: 16, bottom: 1, trailing: 8))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .onTapGesture {
+                    selectSession(session)
+                }
+                .contextMenu {
+                    Button("Rename") {
+                        beginRename(session)
+                    }
+
+                    Button("Delete") {
+                        pendingSessionDeletion = PendingSessionDeletion(
+                            id: session.id,
+                            title: session.title
+                        )
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(group.projectName)
+                    .font(AppTypography.callout())
+                    .fontWeight(.medium)
+
+                if !group.sessions.isEmpty {
+                    Text("\(group.sessions.count)")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(AppColors.secondaryText)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(AppColors.separator.opacity(0.4))
+                        .clipShape(Capsule())
+                }
+
+                Spacer(minLength: 0)
+
+                SidebarHoverPlusButton(
+                    isVisible: sidebarIsHovered,
+                    isEnabled: appState.grokFound,
+                    help: group.isChats ? "New chat" : "New session in \(group.projectName)"
+                ) {
+                    Task {
+                        await createNewSession(in: group.cwdPath)
+                    }
+                }
+            }
+            .contextMenu {
+                if !group.isChats {
+                    Button("Delete Project") {
                         pendingProjectDeletion = PendingProjectDeletion(
                             id: group.id,
                             projectName: group.projectName,
@@ -154,8 +276,8 @@ struct SessionListView: View {
                     }
                 }
             }
-            .listRowBackground(Color.clear)
         }
+        .listRowBackground(Color.clear)
     }
 
     private var emptyState: some View {
@@ -174,6 +296,14 @@ struct SessionListView: View {
         .listRowBackground(Color.clear)
     }
 
+    private var noProjectsState: some View {
+        Text("No projects yet")
+            .font(AppTypography.caption())
+            .foregroundStyle(AppColors.secondaryText)
+            .padding(.vertical, 8)
+            .listRowBackground(Color.clear)
+    }
+
     private var noSearchResults: some View {
         Text("No matching sessions")
             .font(AppTypography.caption())
@@ -182,21 +312,21 @@ struct SessionListView: View {
             .listRowBackground(Color.clear)
     }
 
-    private func expandedBinding(for projectID: String) -> Binding<Bool> {
+    private func expandedBinding(for groupID: String) -> Binding<Bool> {
         Binding(
-            get: { appState.expandedProjectPaths.contains(projectID) },
+            get: { appState.expandedProjectPaths.contains(groupID) },
             set: { isExpanded in
                 if isExpanded {
-                    appState.expandedProjectPaths.insert(projectID)
+                    appState.expandedProjectPaths.insert(groupID)
                 } else {
-                    appState.expandedProjectPaths.remove(projectID)
+                    appState.expandedProjectPaths.remove(groupID)
                 }
             }
         )
     }
 
-    private func ensureProjectsExpanded() {
-        for group in projectGroups {
+    private func ensureGroupsExpanded() {
+        for group in sidebarLayout.projects {
             appState.expandedProjectPaths.insert(group.id)
         }
     }
@@ -207,7 +337,10 @@ struct SessionListView: View {
     }
 
     private func selectSession(_ session: ChatSession) {
-        guard appState.selectedSessionID != session.id else { return }
+        let isSameSession = appState.selectedSessionID == session.id
+        let hasVisibleMessages = !chatViewModel.messages.isEmpty
+            && sessionCoordinator.activeSession?.id == session.id
+        guard !isSameSession || !hasVisibleMessages else { return }
 
         appState.selectedSidebarItem = .sessions
         appState.selectedSessionID = session.id
@@ -280,7 +413,6 @@ struct SessionListView: View {
             session.id == appState.selectedSessionID
                 && ProjectSessionGrouper.normalizePath(session.cwdPath) == normalizedPath
         }
-        pendingProjectDeletion = nil
 
         do {
             try sessionCoordinator.deleteProject(cwdPath: request.cwdPath)
@@ -297,6 +429,43 @@ struct SessionListView: View {
         } catch {
             chatViewModel.showError(from: error)
         }
+    }
+
+    private func addProjectFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "Add Project Folder"
+        panel.message = "Choose a folder to add to your project list."
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.treatsFilePackagesAsDirectories = false
+
+        let defaultPath = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Projects", isDirectory: true)
+        panel.directoryURL = defaultPath
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else {
+            return
+        }
+
+        let normalizedPath = ProjectSessionGrouper.normalizePath(url.path)
+        let chatsPath = ProjectSessionGrouper.normalizePath(settingsStore.settings.defaultCwd)
+        guard normalizedPath != chatsPath else { return }
+
+        let existingPaths = settingsStore.settings.pinnedProjectPaths.map(ProjectSessionGrouper.normalizePath)
+        guard !existingPaths.contains(normalizedPath) else {
+            appState.expandedProjectPaths.insert(normalizedPath)
+            return
+        }
+
+        settingsStore.settings.pinnedProjectPaths.insert(normalizedPath, at: 0)
+        settingsStore.save()
+        appState.expandedProjectPaths.insert(normalizedPath)
     }
 }
 
@@ -372,6 +541,33 @@ private struct DeleteSessionAlertModifier: ViewModifier {
 private struct DeleteProjectAlertModifier: ViewModifier {
     @Binding var pendingProjectDeletion: PendingProjectDeletion?
 
+    let message: (PendingProjectDeletion) -> String
+    let onConfirm: (PendingProjectDeletion) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Delete Project?",
+            isPresented: isPresented,
+            actions: {
+                Button("Delete", role: .destructive) {
+                    guard let request = pendingProjectDeletion else { return }
+                    pendingProjectDeletion = nil
+                    Task { @MainActor in
+                        onConfirm(request)
+                    }
+                }
+                Button("Cancel", role: .cancel) {
+                    pendingProjectDeletion = nil
+                }
+            },
+            message: {
+                if let request = pendingProjectDeletion {
+                    Text(message(request))
+                }
+            }
+        )
+    }
+
     private var isPresented: Binding<Bool> {
         Binding(
             get: { pendingProjectDeletion != nil },
@@ -381,25 +577,5 @@ private struct DeleteProjectAlertModifier: ViewModifier {
                 }
             }
         )
-    }
-
-    let message: (PendingProjectDeletion) -> String
-    let onConfirm: (PendingProjectDeletion) -> Void
-
-    func body(content: Content) -> some View {
-        content.alert(
-            "Delete Project?",
-            isPresented: isPresented,
-            presenting: pendingProjectDeletion
-        ) { request in
-            Button("Delete", role: .destructive) {
-                onConfirm(request)
-            }
-            Button("Cancel", role: .cancel) {
-                pendingProjectDeletion = nil
-            }
-        } message: { request in
-            Text(message(request))
-        }
     }
 }

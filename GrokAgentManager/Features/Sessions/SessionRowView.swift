@@ -4,6 +4,7 @@ struct SessionRowView: View {
     let session: ChatSession
     let isSelected: Bool
     var isAgentMissing: Bool = false
+    var showsProjectBadge: Bool = true
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
@@ -35,7 +36,9 @@ struct SessionRowView: View {
                             .foregroundStyle(AppColors.secondaryText)
                     }
 
-                    projectBadge
+                    if showsProjectBadge {
+                        projectBadge
+                    }
 
                     if let agentName = session.agentName, !agentName.isEmpty {
                         Text(agentName)

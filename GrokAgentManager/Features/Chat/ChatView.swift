@@ -2,8 +2,7 @@ import SwiftUI
 
 struct ChatView: View {
     @Environment(AppState.self) private var appState
-    @Environment(ChatViewModel.self) private var chatViewModel
-    @Environment(SessionCoordinator.self) private var sessionCoordinator
+    @Environment(SessionStore.self) private var sessionStore
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(AgentStore.self) private var agentStore
     @Environment(AppRuntimeCoordinator.self) private var runtimeCoordinator
@@ -16,8 +15,16 @@ struct ChatView: View {
     @State private var isSigningIn = false
     @State private var autoApproveBinding = true
 
+    private var chatViewModel: ChatViewModel {
+        runtimeCoordinator.sessionDependencies.chatViewModel
+    }
+
+    private var sessionCoordinator: SessionCoordinator {
+        runtimeCoordinator.sessionDependencies.sessionCoordinator
+    }
+
     var body: some View {
-        @Bindable var chatViewModel = chatViewModel
+        @Bindable var chatViewModel = runtimeCoordinator.sessionDependencies.chatViewModel
 
         ZStack(alignment: .top) {
             VStack(spacing: 0) {
@@ -26,8 +33,9 @@ struct ChatView: View {
                 MessageListView(
                     messages: chatViewModel.messages,
                     isStreaming: chatViewModel.isStreaming,
-                    projectName: chatViewModel.cwd?.lastPathComponent
+                    projectName: emptyStateProjectName
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 ChatComposerView(
                     text: $chatViewModel.inputText,
@@ -95,6 +103,9 @@ struct ChatView: View {
             syncAuthStateToViewModel()
             autoApproveBinding = permissionHandler.autoApprove
         }
+        .task(id: sessionLoadKey) {
+            await loadSelectedSessionIfNeeded()
+        }
         .onChange(of: appState.authState) { _, _ in
             syncAuthStateToViewModel()
         }
@@ -137,6 +148,21 @@ struct ChatView: View {
 
     private var gitRefreshKey: String {
         chatViewModel.cwd?.path ?? "none"
+    }
+
+    private var sessionLoadKey: String {
+        [
+            appState.selectedSessionID?.uuidString ?? "none",
+            String(runtimeCoordinator.sessionEpoch),
+        ].joined(separator: "|")
+    }
+
+    private var emptyStateProjectName: String? {
+        guard let cwd = chatViewModel.cwd else { return nil }
+        let normalizedCwd = ProjectSessionGrouper.normalizePath(cwd.path)
+        let normalizedDefault = ProjectSessionGrouper.normalizePath(settingsStore.settings.defaultCwd)
+        guard normalizedCwd != normalizedDefault else { return nil }
+        return cwd.lastPathComponent
     }
 
     // MARK: - Banners
@@ -374,8 +400,34 @@ struct ChatView: View {
             try await sessionCoordinator.sendMessage(text)
         } catch {
             chatViewModel.showError(from: error)
-            chatViewModel.abortPendingSend(restoreText: text)
+            reloadMessagesFromActiveSession()
+            chatViewModel.inputText = text
         }
+    }
+
+    private func loadSelectedSessionIfNeeded() async {
+        guard let sessionID = appState.selectedSessionID else { return }
+
+        do {
+            try await sessionCoordinator.ensureSessionLoaded(sessionID: sessionID)
+        } catch {
+            chatViewModel.showError(from: error)
+        }
+    }
+
+    private func reloadMessagesFromActiveSession() {
+        if let sessionID = sessionCoordinator.activeSession?.id ?? appState.selectedSessionID,
+           let session = try? sessionStore.fetch(id: sessionID),
+           !session.sortedMessages.isEmpty {
+            chatViewModel.loadMessages(from: session.sortedMessages)
+            return
+        }
+
+        guard let session = sessionCoordinator.activeSession,
+              !session.sortedMessages.isEmpty else {
+            return
+        }
+        chatViewModel.loadMessages(from: session.sortedMessages)
     }
 
     private func startFreshSession() async {

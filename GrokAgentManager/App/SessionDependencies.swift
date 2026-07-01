@@ -1,10 +1,22 @@
 import Foundation
+import Observation
 
 @MainActor
-struct SessionDependencies {
+@Observable
+final class SessionDependencies {
     let chatViewModel: ChatViewModel
     let sessionCoordinator: SessionCoordinator
     let permissionHandler: ACPPermissionHandler
+
+    init(
+        chatViewModel: ChatViewModel,
+        sessionCoordinator: SessionCoordinator,
+        permissionHandler: ACPPermissionHandler
+    ) {
+        self.chatViewModel = chatViewModel
+        self.sessionCoordinator = sessionCoordinator
+        self.permissionHandler = permissionHandler
+    }
 
     static func makeUnavailable(sessionStore: SessionStore) -> SessionDependencies {
         let chatViewModel = ChatViewModel(grokAvailable: false, cwd: nil)

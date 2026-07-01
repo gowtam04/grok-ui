@@ -5,13 +5,50 @@ struct ProjectSessionGroup: Identifiable, Equatable {
     let projectName: String
     let cwdPath: String
     let sessions: [ChatSession]
+    var isChats: Bool = false
 
     var latestUpdatedAt: Date {
         sessions.map(\.updatedAt).max() ?? .distantPast
     }
 }
 
+struct SessionSidebarLayout: Equatable {
+    let projects: [ProjectSessionGroup]
+    let chats: ProjectSessionGroup
+}
+
 enum ProjectSessionGrouper {
+    static let chatsGroupID = "chats"
+    static let chatsDisplayName = "Chats"
+
+    static func layout(
+        _ sessions: [ChatSession],
+        pinnedPaths: [String] = [],
+        chatsCwdPath: String
+    ) -> SessionSidebarLayout {
+        let normalizedChatsPath = normalizePath(chatsCwdPath)
+
+        let chatSessions = sessions
+            .filter { normalizePath($0.cwdPath) == normalizedChatsPath }
+            .sorted { $0.updatedAt > $1.updatedAt }
+
+        let projectSessions = sessions.filter { normalizePath($0.cwdPath) != normalizedChatsPath }
+        let projectPinnedPaths = pinnedPaths.filter { normalizePath($0) != normalizedChatsPath }
+
+        let chats = ProjectSessionGroup(
+            id: chatsGroupID,
+            projectName: chatsDisplayName,
+            cwdPath: normalizedChatsPath,
+            sessions: chatSessions,
+            isChats: true
+        )
+
+        return SessionSidebarLayout(
+            projects: group(projectSessions, pinnedPaths: projectPinnedPaths),
+            chats: chats
+        )
+    }
+
     static func group(
         _ sessions: [ChatSession],
         pinnedPaths: [String] = []
