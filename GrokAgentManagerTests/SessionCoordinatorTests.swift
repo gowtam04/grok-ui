@@ -23,15 +23,17 @@ final class SessionCoordinatorTests: XCTestCase {
     private func makeCoordinator(
         transport: MockHeadlessTransport? = nil,
         grokAvailable: Bool = true,
-        sessionStore: SessionStore? = nil
+        sessionStore: SessionStore? = nil,
+        permissionHandler: ACPPermissionHandler? = nil
     ) -> (SessionCoordinator, ChatViewModel, MockHeadlessTransport, SessionStore) {
         let transport = transport ?? makeMockTransport()
         let store = sessionStore ?? makeSessionStore()
-        let chatViewModel = ChatViewModel(grokAvailable: grokAvailable, cwd: nil)
+        let chatViewModel = ChatViewModel(grokAvailable: grokAvailable, cwd: nil, isAuthenticated: true)
         let coordinator = SessionCoordinator(
             chatViewModel: chatViewModel,
             sessionStore: store,
-            transport: transport
+            transport: transport,
+            permissionHandler: permissionHandler
         )
         return (coordinator, chatViewModel, transport, store)
     }
@@ -156,6 +158,42 @@ final class SessionCoordinatorTests: XCTestCase {
         XCTAssertFalse(chatViewModel.messages.last?.isStreaming ?? true)
     }
 
+    func testDisconnectTransportCancelsPendingPermissionPrompt() async throws {
+        let handler = ACPPermissionHandler(autoApprove: false)
+        let store = makeSessionStore()
+        let (coordinator, _, _, _) = makeCoordinator(sessionStore: store, permissionHandler: handler)
+
+        try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
+
+        let params = RequestPermissionParams(
+            sessionId: "sess-1",
+            toolCall: RequestPermissionToolCall(toolCallId: "tc-1", tool: "Bash", title: "Run ls"),
+            options: [
+                PermissionOption(optionId: "allow-once", name: "Allow once", kind: "allow_once"),
+                PermissionOption(optionId: "reject-once", name: "Reject", kind: "reject_once"),
+            ]
+        )
+
+        let permissionTask = Task {
+            await handler.handleACPRequest(id: .int(42), params: params)
+        }
+
+        await waitUntil { handler.pendingPrompt != nil }
+
+        let secondSession = try store.createSession(
+            cwdPath: defaultCWD.path,
+            modelId: defaultModel,
+            agentName: nil
+        )
+        try store.save()
+        try await coordinator.selectSession(secondSession)
+
+        let result = await permissionTask.value
+
+        XCTAssertEqual(result, RequestPermissionResult(outcome: .cancelled))
+        XCTAssertNil(handler.pendingPrompt)
+    }
+
     func testTransportErrorSurfacesInChatViewModelBanner() async throws {
         let (coordinator, chatViewModel, transport, _) = makeCoordinator()
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
@@ -164,7 +202,7 @@ final class SessionCoordinatorTests: XCTestCase {
         transport.emit(.error(.connectionFailed("process exited")))
 
         await waitUntil {
-            chatViewModel.banner == .error("process exited")
+            chatViewModel.banner == .connectionLost("process exited")
         }
 
         XCTAssertFalse(chatViewModel.isStreaming)

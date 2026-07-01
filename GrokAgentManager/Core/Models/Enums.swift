@@ -42,7 +42,17 @@ enum SessionCoordinatorError: Equatable, Error {
 
 enum ChatBanner: Equatable {
     case grokNotFound
+    case notAuthenticated
     case error(String)
+    case resumeFailed(String)
+    case connectionLost(String)
+}
+
+enum GrokConnectionTestStatus: Equatable {
+    case idle
+    case testing
+    case succeeded
+    case failed
 }
 
 enum AgentSource: String, Codable, Equatable, CaseIterable {

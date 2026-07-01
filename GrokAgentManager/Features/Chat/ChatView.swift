@@ -6,8 +6,12 @@ struct ChatView: View {
     @Environment(SessionCoordinator.self) private var sessionCoordinator
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(AgentStore.self) private var agentStore
+    @Environment(AppRuntimeCoordinator.self) private var runtimeCoordinator
+    @Environment(ACPPermissionHandler.self) private var permissionHandler
+    @Environment(\.grokAuthService) private var authService
 
     @State private var availableAgents: [AgentProfile] = []
+    @State private var isSigningIn = false
 
     var body: some View {
         @Bindable var chatViewModel = chatViewModel
@@ -31,7 +35,7 @@ struct ChatView: View {
             ChatInputView(
                 text: $chatViewModel.inputText,
                 canSend: chatViewModel.canSend,
-                isInputDisabled: chatViewModel.isStreaming,
+                isInputDisabled: chatViewModel.isStreaming || isAuthBlocking,
                 onSend: {
                     Task { await sendMessage() }
                 }
@@ -40,6 +44,43 @@ struct ChatView: View {
         .background(AppColors.background)
         .task(id: agentRefreshKey) {
             await loadAgents()
+        }
+        .onAppear {
+            syncAuthStateToViewModel()
+        }
+        .onChange(of: appState.authState) { _, _ in
+            syncAuthStateToViewModel()
+        }
+        .overlay {
+            if let prompt = permissionHandler.pendingPrompt {
+                ZStack {
+                    Color.black.opacity(0.35)
+                        .ignoresSafeArea()
+
+                    PermissionPromptView(
+                        prompt: prompt,
+                        onSelect: { optionId in
+                            permissionHandler.selectOption(optionId)
+                        },
+                        onDeny: {
+                            permissionHandler.denyPending()
+                        }
+                    )
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: permissionHandler.pendingPrompt != nil)
+    }
+
+    private var isAuthBlocking: Bool {
+        switch appState.authState {
+        case .authenticated:
+            return false
+        case .checking:
+            return true
+        default:
+            return true
         }
     }
 
@@ -59,6 +100,34 @@ struct ChatView: View {
             StatusBanner.grokNotFound {
                 appState.selectedSidebarItem = .settings
             }
+        } else if case .checking = appState.authState {
+            StatusBanner(
+                icon: "arrow.triangle.2.circlepath",
+                iconColor: AppColors.accent,
+                title: "Checking authentication",
+                message: "Verifying your Grok sign-in status…",
+                backgroundColor: AppColors.accent.opacity(0.08)
+            )
+        } else if case .notAuthenticated = appState.authState {
+            StatusBanner.notAuthenticated {
+                Task { await signInFromBanner() }
+            }
+        } else if case .error(let message) = appState.authState {
+            StatusBanner(
+                icon: "exclamationmark.triangle.fill",
+                iconColor: .red,
+                title: "Authentication error",
+                message: message,
+                backgroundColor: Color.red.opacity(0.08),
+                actionTitle: "Sign In",
+                action: {
+                    Task { await signInFromBanner() }
+                }
+            )
+        } else if case .resumeFailed(let message) = chatViewModel.banner {
+            StatusBanner.resumeFailed(message: message) {
+                Task { await startFreshSession() }
+            }
         } else if isSelectedAgentMissing {
             StatusBanner(
                 icon: "exclamationmark.triangle.fill",
@@ -66,6 +135,10 @@ struct ChatView: View {
                 title: "Agent not found",
                 message: missingAgentBannerMessage
             )
+        } else if case .connectionLost(let message) = chatViewModel.banner {
+            StatusBanner.connectionLost(message: message) {
+                Task { await restartSession() }
+            }
         } else if case .error(let message) = chatViewModel.banner {
             StatusBanner.error(message)
         }
@@ -179,6 +252,36 @@ struct ChatView: View {
         }
     }
 
+    private func syncAuthStateToViewModel() {
+        runtimeCoordinator.mirrorAuthState(appState.authState, appState: appState)
+    }
+
+    private func signInFromBanner() async {
+        guard !isSigningIn else { return }
+        isSigningIn = true
+        runtimeCoordinator.mirrorAuthState(.checking, appState: appState)
+        defer { isSigningIn = false }
+
+        do {
+            try await authService.login()
+            await runtimeCoordinator.runAuthCheck(authService: authService, appState: appState)
+        } catch let error as GrokAuthServiceError {
+            switch error {
+            case .grokNotConfigured:
+                runtimeCoordinator.mirrorAuthState(
+                    .error("Grok CLI is not configured."),
+                    appState: appState
+                )
+            case .loginFailed(let message):
+                runtimeCoordinator.mirrorAuthState(.error(message), appState: appState)
+            case .logoutFailed:
+                runtimeCoordinator.mirrorAuthState(.notAuthenticated, appState: appState)
+            }
+        } catch {
+            runtimeCoordinator.mirrorAuthState(.error(error.localizedDescription), appState: appState)
+        }
+    }
+
     private func sendMessage() async {
         guard chatViewModel.canSend else { return }
 
@@ -190,6 +293,22 @@ struct ChatView: View {
         } catch {
             chatViewModel.showError(from: error)
             chatViewModel.abortPendingSend(restoreText: text)
+        }
+    }
+
+    private func startFreshSession() async {
+        do {
+            try await sessionCoordinator.startFreshSession()
+        } catch {
+            chatViewModel.showError(from: error)
+        }
+    }
+
+    private func restartSession() async {
+        do {
+            try await sessionCoordinator.reconnectSession()
+        } catch {
+            chatViewModel.showError(from: error)
         }
     }
 }

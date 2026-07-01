@@ -14,6 +14,7 @@ final class SessionCoordinator {
     private let chatViewModel: ChatViewModel
     private let sessionStore: SessionStore
     private let transport: SessionTransport
+    private weak var permissionHandler: ACPPermissionHandler?
     private let debugLogging: Bool
     private nonisolated(unsafe) var eventTask: Task<Void, Never>?
     private var streamingAssistantMessage: ChatMessage?
@@ -23,11 +24,13 @@ final class SessionCoordinator {
         chatViewModel: ChatViewModel,
         sessionStore: SessionStore,
         transport: SessionTransport,
+        permissionHandler: ACPPermissionHandler? = nil,
         debugLogging: Bool = false
     ) {
         self.chatViewModel = chatViewModel
         self.sessionStore = sessionStore
         self.transport = transport
+        self.permissionHandler = permissionHandler
         self.debugLogging = debugLogging
         startEventConsumption()
     }
@@ -41,7 +44,7 @@ final class SessionCoordinator {
             throw SessionCoordinatorError.noActiveSession
         }
 
-        transport.disconnect()
+        disconnectTransport()
 
         if resetOrphanedStreamingState(on: resolvedSession) {
             try sessionStore.save()
@@ -58,17 +61,90 @@ final class SessionCoordinator {
 
         try await transport.connect()
 
-        if let grokSessionId = resolvedSession.grokSessionId, let cwd {
-            try await transport.loadSession(grokSessionId: grokSessionId, cwd: cwd)
-        } else if let cwd {
-            let grokSessionId = try await transport.createSession(
-                cwd: cwd,
-                agentName: resolvedSession.agentName,
-                model: resolvedSession.modelId
-            )
-            resolvedSession.grokSessionId = grokSessionId
-            try sessionStore.save()
+        guard let cwd else { return }
+
+        let attachmentResult = await SessionRuntime.attach(
+            to: resolvedSession,
+            cwd: cwd,
+            transport: transport
+        )
+
+        switch attachmentResult {
+        case .attached:
+            chatViewModel.clearResumeFailure()
+        case .resumeFailed(let message):
+            chatViewModel.showResumeFailure(message: message)
         }
+
+        try sessionStore.save()
+    }
+
+    func reconnectSession() async throws {
+        guard let session = activeSession, let cwd else {
+            throw SessionCoordinatorError.noActiveSession
+        }
+
+        disconnectTransport()
+        chatViewModel.clearConnectionLost()
+
+        try await transport.connect()
+
+        let attachmentResult = await SessionRuntime.attach(
+            to: session,
+            cwd: cwd,
+            transport: transport
+        )
+
+        switch attachmentResult {
+        case .attached:
+            chatViewModel.clearConnectionLost()
+            chatViewModel.clearResumeFailure()
+        case .resumeFailed(let message):
+            chatViewModel.showResumeFailure(message: message)
+        }
+
+        try sessionStore.save()
+    }
+
+    func startFreshSession() async throws {
+        guard let session = activeSession, let cwd else {
+            throw SessionCoordinatorError.noActiveSession
+        }
+
+        try await transport.connect()
+        _ = try await SessionRuntime.startFresh(on: session, cwd: cwd, transport: transport)
+        chatViewModel.clearResumeFailure()
+        try sessionStore.save()
+    }
+
+    func renameSession(_ session: ChatSession, title: String) throws {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        session.title = trimmed
+        session.touchUpdatedAt()
+        try sessionStore.save()
+    }
+
+    func deleteSession(_ session: ChatSession) throws {
+        let wasActive = activeSession?.id == session.id
+
+        if wasActive {
+            disconnectTransport()
+            activeSession = nil
+            cwd = nil
+            selectedAgentName = nil
+            liveThought = ""
+            liveToolEvents = []
+            livePlan = []
+            streamingAssistantMessage = nil
+            chatViewModel.cwd = nil
+            chatViewModel.loadMessages(from: [])
+            chatViewModel.clearResumeFailure()
+        }
+
+        try sessionStore.delete(session)
+        try sessionStore.save()
     }
 
     func createNewSession(
@@ -188,7 +264,7 @@ final class SessionCoordinator {
 
         case .error(.connectionFailed(let message)):
             finishStreamingWithError(message: message)
-            chatViewModel.receiveStreamEvent(event)
+            chatViewModel.showConnectionLost(message: message)
 
         default:
             chatViewModel.receiveStreamEvent(event)
@@ -317,11 +393,20 @@ final class SessionCoordinator {
         session.grokSessionId = grokSessionId
         try? sessionStore.save()
     }
+
+    private func disconnectTransport() {
+        permissionHandler?.cancelPending()
+        transport.disconnect()
+    }
 }
 
 extension SessionCoordinator {
     /// Prefers ACP stdio when enabled; falls back to headless streaming-json on init failure.
-    static func makeTransport(grokURL: URL, settings: AppSettings) async -> SessionTransport {
+    static func makeTransport(
+        grokURL: URL,
+        settings: AppSettings,
+        permissionHandler: ACPPermissionHandler? = nil
+    ) async -> SessionTransport {
         guard settings.useACP else {
             return HeadlessTransport(
                 grokURL: grokURL,
@@ -334,7 +419,8 @@ extension SessionCoordinator {
             grokURL: grokURL,
             model: settings.defaultModel,
             autoApprove: settings.autoApprove,
-            debugLogging: settings.debugLogging
+            debugLogging: settings.debugLogging,
+            permissionHandler: permissionHandler
         )
 
         do {

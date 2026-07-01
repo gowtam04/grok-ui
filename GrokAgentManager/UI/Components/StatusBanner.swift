@@ -57,6 +57,18 @@ extension StatusBanner {
         )
     }
 
+    static func notAuthenticated(signIn: @escaping () -> Void) -> StatusBanner {
+        StatusBanner(
+            icon: "person.crop.circle.badge.xmark",
+            iconColor: .orange,
+            title: "Sign in to Grok",
+            message: "Authenticate with your Grok subscription to start chatting.",
+            backgroundColor: Color.orange.opacity(0.1),
+            actionTitle: "Sign In",
+            action: signIn
+        )
+    }
+
     static func error(_ message: String) -> StatusBanner {
         StatusBanner(
             icon: "xmark.octagon.fill",
@@ -64,6 +76,30 @@ extension StatusBanner {
             title: "Something went wrong",
             message: message,
             backgroundColor: Color.red.opacity(0.08)
+        )
+    }
+
+    static func resumeFailed(message: String, startFresh: @escaping () -> Void) -> StatusBanner {
+        StatusBanner(
+            icon: "arrow.clockwise.circle.fill",
+            iconColor: .orange,
+            title: "Could not resume session",
+            message: message,
+            backgroundColor: Color.orange.opacity(0.1),
+            actionTitle: "Start Fresh",
+            action: startFresh
+        )
+    }
+
+    static func connectionLost(message: String, restart: @escaping () -> Void) -> StatusBanner {
+        StatusBanner(
+            icon: "bolt.horizontal.circle.fill",
+            iconColor: .orange,
+            title: "Grok process disconnected",
+            message: message,
+            backgroundColor: Color.orange.opacity(0.1),
+            actionTitle: "Restart Session",
+            action: restart
         )
     }
 }

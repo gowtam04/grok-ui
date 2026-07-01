@@ -12,31 +12,81 @@ final class ChatViewModel {
     var cwd: URL?
 
     private let grokAvailable: Bool
+    var isAuthenticated = false
+    var isAuthChecking = false
     private var errorBanner: ChatBanner?
 
-    init(grokAvailable: Bool, cwd: URL?) {
+    init(grokAvailable: Bool, cwd: URL?, isAuthenticated: Bool = false) {
         self.grokAvailable = grokAvailable
         self.cwd = cwd
+        self.isAuthenticated = isAuthenticated
     }
 
     var canSend: Bool {
         !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !isStreaming
+            && !isAuthChecking
+            && !isResumeBlocked
+            && !isConnectionBlocked
             && cwd != nil
             && grokAvailable
+            && isAuthenticated
+    }
+
+    private var isResumeBlocked: Bool {
+        if case .resumeFailed = errorBanner {
+            return true
+        }
+        return false
+    }
+
+    private var isConnectionBlocked: Bool {
+        if case .connectionLost = errorBanner {
+            return true
+        }
+        return false
     }
 
     var banner: ChatBanner? {
         if !grokAvailable {
             return .grokNotFound
         }
+        if !isAuthenticated && !isAuthChecking {
+            return .notAuthenticated
+        }
         return errorBanner
+    }
+
+    func updateAuth(isAuthenticated: Bool, isChecking: Bool) {
+        self.isAuthenticated = isAuthenticated
+        self.isAuthChecking = isChecking
     }
 
     func loadMessages(from persisted: [ChatMessage]) {
         messages = persisted.map(ChatMessageItem.init(from:))
         isStreaming = persisted.contains { $0.isStreaming }
         errorBanner = nil
+    }
+
+    func showResumeFailure(message: String) {
+        errorBanner = .resumeFailed(message)
+    }
+
+    func clearResumeFailure() {
+        if case .resumeFailed = errorBanner {
+            errorBanner = nil
+        }
+    }
+
+    func showConnectionLost(message: String) {
+        finishStreaming()
+        errorBanner = .connectionLost(message)
+    }
+
+    func clearConnectionLost() {
+        if case .connectionLost = errorBanner {
+            errorBanner = nil
+        }
     }
 
     func send() async {
@@ -73,7 +123,7 @@ final class ChatViewModel {
             finishStreaming()
             switch integrationError {
             case .connectionFailed(let message):
-                errorBanner = .error(message)
+                errorBanner = .connectionLost(message)
             case .malformedJSON:
                 errorBanner = .error(Self.connectionErrorMessage)
             }

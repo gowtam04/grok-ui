@@ -11,9 +11,10 @@ final class ChatViewModelTests: XCTestCase {
 
     private func makeViewModel(
         grokAvailable: Bool = true,
-        cwd: URL? = URL(fileURLWithPath: "/tmp/test-project", isDirectory: true)
+        cwd: URL? = URL(fileURLWithPath: "/tmp/test-project", isDirectory: true),
+        isAuthenticated: Bool = true
     ) -> ChatViewModel {
-        ChatViewModel(grokAvailable: grokAvailable, cwd: cwd)
+        ChatViewModel(grokAvailable: grokAvailable, cwd: cwd, isAuthenticated: isAuthenticated)
     }
 
     // MARK: - canSend gating
@@ -59,6 +60,45 @@ final class ChatViewModelTests: XCTestCase {
         viewModel.inputText = "Hello"
 
         XCTAssertFalse(viewModel.canSend)
+    }
+
+    func testCanSendFalseWhenNotAuthenticated() {
+        let viewModel = makeViewModel()
+        viewModel.inputText = "Hello"
+        viewModel.isAuthenticated = false
+
+        XCTAssertFalse(viewModel.canSend)
+    }
+
+    func testCanSendFalseWhileAuthChecking() {
+        let viewModel = makeViewModel()
+        viewModel.inputText = "Hello"
+        viewModel.isAuthenticated = true
+        viewModel.isAuthChecking = true
+
+        XCTAssertFalse(viewModel.canSend)
+    }
+
+    func testCanSendTrueWhenAuthenticatedAndGrokAvailable() {
+        let viewModel = makeViewModel()
+        viewModel.inputText = "Hello"
+        viewModel.isAuthenticated = true
+
+        XCTAssertTrue(viewModel.canSend)
+    }
+
+    func testBannerShowsNotAuthenticatedWhenGrokAvailableButNotSignedIn() {
+        let viewModel = makeViewModel(grokAvailable: true)
+        viewModel.isAuthenticated = false
+
+        XCTAssertEqual(viewModel.banner, .notAuthenticated)
+    }
+
+    func testBannerNilWhenAuthenticated() {
+        let viewModel = makeViewModel(grokAvailable: true)
+        viewModel.isAuthenticated = true
+
+        XCTAssertNil(viewModel.banner)
     }
 
     // MARK: - banner
@@ -146,6 +186,14 @@ final class ChatViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.messages[1].content, "")
     }
 
+    func testCanSendFalseWhenConnectionLost() {
+        let viewModel = makeViewModel()
+        viewModel.inputText = "Retry"
+        viewModel.showConnectionLost(message: "process exited")
+
+        XCTAssertFalse(viewModel.canSend)
+    }
+
     func testErrorEventSurfacesBannerAndStopsStreaming() async {
         let viewModel = makeViewModel()
         viewModel.inputText = "Hi"
@@ -154,7 +202,7 @@ final class ChatViewModelTests: XCTestCase {
         viewModel.receiveStreamEvent(.error(.connectionFailed("stdout closed")))
 
         XCTAssertFalse(viewModel.isStreaming)
-        XCTAssertEqual(viewModel.banner, .error("stdout closed"))
+        XCTAssertEqual(viewModel.banner, .connectionLost("stdout closed"))
         XCTAssertFalse(viewModel.messages[1].isStreaming)
     }
 

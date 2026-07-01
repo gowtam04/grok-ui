@@ -88,6 +88,19 @@
 		A100000000000000000000AA /* AgentFileParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000017A /* AgentFileParserTests.swift */; };
 		A100000000000000000000AB /* AgentValidatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000017B /* AgentValidatorTests.swift */; };
 		A100000000000000000000AC /* Yams in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000AE /* Yams */; };
+		A100000000000000000000B0 /* GrokAuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000180 /* GrokAuthService.swift */; };
+		A100000000000000000000B1 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000181 /* OnboardingView.swift */; };
+		A100000000000000000000B2 /* OnboardingStepViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000182 /* OnboardingStepViews.swift */; };
+		A100000000000000000000B3 /* OnboardingViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000183 /* OnboardingViewModel.swift */; };
+		A100000000000000000000B4 /* GrokAuthServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000184 /* GrokAuthServiceTests.swift */; };
+		A100000000000000000000B5 /* SessionRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000185 /* SessionRuntime.swift */; };
+		A100000000000000000000B6 /* SessionResumeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000186 /* SessionResumeTests.swift */; };
+		A100000000000000000000B7 /* AppRuntimeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000187 /* AppRuntimeCoordinator.swift */; };
+		A100000000000000000000B8 /* SessionDependencies.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000188 /* SessionDependencies.swift */; };
+		A100000000000000000000B9 /* OnboardingViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000189 /* OnboardingViewModelTests.swift */; };
+		A100000000000000000000C0 /* GrokModelsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000190 /* GrokModelsService.swift */; };
+		A100000000000000000000C1 /* PermissionPromptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000191 /* PermissionPromptView.swift */; };
+		A100000000000000000000C2 /* GrokModelsServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000192 /* GrokModelsServiceTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -184,6 +197,19 @@
 		A10000000000000000000179 /* AgentsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentsViewModel.swift; sourceTree = "<group>"; };
 		A1000000000000000000017A /* AgentFileParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentFileParserTests.swift; sourceTree = "<group>"; };
 		A1000000000000000000017B /* AgentValidatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentValidatorTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000180 /* GrokAuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokAuthService.swift; sourceTree = "<group>"; };
+		A10000000000000000000181 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		A10000000000000000000182 /* OnboardingStepViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingStepViews.swift; sourceTree = "<group>"; };
+		A10000000000000000000183 /* OnboardingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingViewModel.swift; sourceTree = "<group>"; };
+		A10000000000000000000184 /* GrokAuthServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokAuthServiceTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000185 /* SessionRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRuntime.swift; sourceTree = "<group>"; };
+		A10000000000000000000186 /* SessionResumeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionResumeTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000187 /* AppRuntimeCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRuntimeCoordinator.swift; sourceTree = "<group>"; };
+		A10000000000000000000188 /* SessionDependencies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDependencies.swift; sourceTree = "<group>"; };
+		A10000000000000000000189 /* OnboardingViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingViewModelTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000190 /* GrokModelsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokModelsService.swift; sourceTree = "<group>"; };
+		A10000000000000000000191 /* PermissionPromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionPromptView.swift; sourceTree = "<group>"; };
+		A10000000000000000000192 /* GrokModelsServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokModelsServiceTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -250,6 +276,10 @@
 				A10000000000000000000161 /* ACPPermissionHandlerTests.swift */,
 				A1000000000000000000017A /* AgentFileParserTests.swift */,
 				A1000000000000000000017B /* AgentValidatorTests.swift */,
+				A10000000000000000000184 /* GrokAuthServiceTests.swift */,
+				A10000000000000000000192 /* GrokModelsServiceTests.swift */,
+				A10000000000000000000186 /* SessionResumeTests.swift */,
+				A10000000000000000000189 /* OnboardingViewModelTests.swift */,
 			);
 			path = GrokAgentManagerTests;
 			sourceTree = "<group>";
@@ -267,6 +297,8 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000102 /* AppState.swift */,
+				A10000000000000000000187 /* AppRuntimeCoordinator.swift */,
+				A10000000000000000000188 /* SessionDependencies.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -279,8 +311,19 @@
 				A10000000000000000000079 /* Sessions */,
 				A10000000000000000000069 /* Agents */,
 				A1000000000000000000006A /* Settings */,
+				A1000000000000000000007C /* Onboarding */,
 			);
 			path = Features;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000007C /* Onboarding */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000181 /* OnboardingView.swift */,
+				A10000000000000000000182 /* OnboardingStepViews.swift */,
+				A10000000000000000000183 /* OnboardingViewModel.swift */,
+			);
+			path = Onboarding;
 			sourceTree = "<group>";
 		};
 		A1000000000000000000007B /* ActivityPanel */ = {
@@ -334,6 +377,7 @@
 				A1000000000000000000012B /* MessageListView.swift */,
 				A1000000000000000000012C /* MessageBubbleView.swift */,
 				A1000000000000000000012D /* ChatInputView.swift */,
+				A10000000000000000000191 /* PermissionPromptView.swift */,
 			);
 			path = Chat;
 			sourceTree = "<group>";
@@ -440,6 +484,7 @@
 			children = (
 				A10000000000000000000125 /* SessionTransport.swift */,
 				A10000000000000000000126 /* SessionCoordinator.swift */,
+				A10000000000000000000185 /* SessionRuntime.swift */,
 			);
 			path = Session;
 			sourceTree = "<group>";
@@ -460,6 +505,8 @@
 				A10000000000000000000119 /* GrokPathResolver.swift */,
 				A1000000000000000000011A /* GrokProcessRunner.swift */,
 				A10000000000000000000172 /* GrokInspectService.swift */,
+				A10000000000000000000180 /* GrokAuthService.swift */,
+				A10000000000000000000190 /* GrokModelsService.swift */,
 			);
 			path = Grok;
 			sourceTree = "<group>";
@@ -620,6 +667,7 @@
 				A1000000000000000000002D /* ChatMessage.swift in Sources */,
 				A1000000000000000000002E /* SessionTransport.swift in Sources */,
 				A1000000000000000000002F /* SessionCoordinator.swift in Sources */,
+				A100000000000000000000B5 /* SessionRuntime.swift in Sources */,
 				A1000000000000000000003A /* StreamingJSONParser.swift in Sources */,
 				A1000000000000000000003B /* HeadlessGrokClient.swift in Sources */,
 				A1000000000000000000003C /* HeadlessTransport.swift in Sources */,
@@ -658,6 +706,14 @@
 				A100000000000000000000A7 /* AgentCardView.swift in Sources */,
 				A100000000000000000000A8 /* AgentEditorView.swift in Sources */,
 				A100000000000000000000A9 /* AgentsViewModel.swift in Sources */,
+				A100000000000000000000B0 /* GrokAuthService.swift in Sources */,
+				A100000000000000000000B1 /* OnboardingView.swift in Sources */,
+				A100000000000000000000B2 /* OnboardingStepViews.swift in Sources */,
+				A100000000000000000000B3 /* OnboardingViewModel.swift in Sources */,
+				A100000000000000000000B7 /* AppRuntimeCoordinator.swift in Sources */,
+				A100000000000000000000B8 /* SessionDependencies.swift in Sources */,
+				A100000000000000000000C0 /* GrokModelsService.swift in Sources */,
+				A100000000000000000000C1 /* PermissionPromptView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -684,6 +740,10 @@
 				A1000000000000000000008F /* ACPPermissionHandlerTests.swift in Sources */,
 				A100000000000000000000AA /* AgentFileParserTests.swift in Sources */,
 				A100000000000000000000AB /* AgentValidatorTests.swift in Sources */,
+				A100000000000000000000B4 /* GrokAuthServiceTests.swift in Sources */,
+				A100000000000000000000B6 /* SessionResumeTests.swift in Sources */,
+				A100000000000000000000B9 /* OnboardingViewModelTests.swift in Sources */,
+				A100000000000000000000C2 /* GrokModelsServiceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
