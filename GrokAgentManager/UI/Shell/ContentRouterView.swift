@@ -30,6 +30,8 @@ struct ContentRouterView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AppColors.background)
+        .background(ContentRoute.route(for: appState.selectedSidebarItem) == .chat
+            ? AppColors.canvasBackground
+            : AppColors.background)
     }
 }

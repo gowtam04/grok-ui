@@ -5,6 +5,10 @@ enum AppTypography {
         .system(size: 28, weight: .semibold, design: .default)
     }
 
+    static func displayPrompt() -> Font {
+        .system(size: 28, weight: .semibold, design: .default)
+    }
+
     static func title() -> Font {
         .system(size: 22, weight: .semibold, design: .default)
     }

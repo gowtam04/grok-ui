@@ -7,6 +7,12 @@ struct ThinkingStreamView: View {
     @State private var isExpanded = true
 
     var body: some View {
+        if isStreaming || !thought.isEmpty {
+            thinkingCard
+        }
+    }
+
+    private var thinkingCard: some View {
         ActivitySectionCard(
             title: "Thinking",
             symbol: "brain.head.profile",

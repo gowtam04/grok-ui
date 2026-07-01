@@ -20,6 +20,7 @@ final class SettingsStore {
         userDefaults.set(settings.useACP, forKey: Keys.useACP)
         userDefaults.set(settings.hasCompletedSetup, forKey: Keys.hasCompletedSetup)
         userDefaults.set(settings.debugLogging, forKey: Keys.debugLogging)
+        userDefaults.set(settings.pinnedProjectPaths, forKey: Keys.pinnedProjectPaths)
     }
 
     // MARK: - Private
@@ -32,6 +33,7 @@ final class SettingsStore {
         static let useACP = "settings.useACP"
         static let hasCompletedSetup = "settings.hasCompletedSetup"
         static let debugLogging = "settings.debugLogging"
+        static let pinnedProjectPaths = "settings.pinnedProjectPaths"
     }
 
     private static func load(from userDefaults: UserDefaults) -> AppSettings {
@@ -46,7 +48,8 @@ final class SettingsStore {
             autoApprove: userDefaults.object(forKey: Keys.autoApprove) as? Bool ?? AppSettings.defaults.autoApprove,
             useACP: userDefaults.object(forKey: Keys.useACP) as? Bool ?? AppSettings.defaults.useACP,
             hasCompletedSetup: userDefaults.bool(forKey: Keys.hasCompletedSetup),
-            debugLogging: userDefaults.object(forKey: Keys.debugLogging) as? Bool ?? AppSettings.defaults.debugLogging
+            debugLogging: userDefaults.object(forKey: Keys.debugLogging) as? Bool ?? AppSettings.defaults.debugLogging,
+            pinnedProjectPaths: userDefaults.stringArray(forKey: Keys.pinnedProjectPaths) ?? []
         )
     }
 }

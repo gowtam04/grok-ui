@@ -13,10 +13,19 @@ struct MainWindowView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView()
-                .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 280)
+                .navigationSplitViewColumnWidth(
+                    min: AppMetrics.sidebarMinWidth,
+                    ideal: AppMetrics.sidebarIdealWidth,
+                    max: AppMetrics.sidebarMaxWidth
+                )
         } content: {
             ContentRouterView()
                 .navigationSplitViewColumnWidth(min: 400, ideal: 600)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 0)
+                        .stroke(AppColors.focusBorder, lineWidth: AppMetrics.focusBorderWidth)
+                        .allowsHitTesting(false)
+                }
                 .toolbar {
                     ToolbarItem(placement: .automatic) {
                         activityPanelToggle

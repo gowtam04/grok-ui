@@ -72,9 +72,14 @@ final class AppRuntimeCoordinator {
     }
 
     func createNewSession(settingsStore: SettingsStore, appState: AppState) async {
+        let cwdURL = URL(fileURLWithPath: settingsStore.settings.defaultCwd, isDirectory: true)
+        await createNewSession(cwd: cwdURL, settingsStore: settingsStore, appState: appState)
+    }
+
+    func createNewSession(cwd: URL, settingsStore: SettingsStore, appState: AppState) async {
         guard appState.grokFound else { return }
 
-        let cwdPath = settingsStore.settings.defaultCwd
+        let cwdPath = cwd.path
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: cwdPath, isDirectory: &isDirectory),
               isDirectory.boolValue else {
@@ -84,11 +89,9 @@ final class AppRuntimeCoordinator {
             return
         }
 
-        let cwdURL = URL(fileURLWithPath: cwdPath, isDirectory: true)
-
         do {
             try await sessionDependencies.sessionCoordinator.createNewSession(
-                cwd: cwdURL,
+                cwd: cwd,
                 agent: nil,
                 model: settingsStore.settings.defaultModel
             )

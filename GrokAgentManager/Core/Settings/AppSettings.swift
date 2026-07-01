@@ -8,6 +8,7 @@ struct AppSettings: Equatable, Codable {
     var useACP: Bool
     var hasCompletedSetup: Bool
     var debugLogging: Bool
+    var pinnedProjectPaths: [String]
 
     static var defaults: AppSettings {
         let projectsPath = FileManager.default.homeDirectoryForCurrentUser
@@ -21,7 +22,8 @@ struct AppSettings: Equatable, Codable {
             autoApprove: true,
             useACP: true,
             hasCompletedSetup: false,
-            debugLogging: false
+            debugLogging: false,
+            pinnedProjectPaths: []
         )
     }
 }

@@ -9,6 +9,7 @@ struct SessionListView: View {
     @Environment(ChatViewModel.self) private var chatViewModel
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(AppRuntimeCoordinator.self) private var runtimeCoordinator
+    @Environment(\.sidebarIsHovered) private var sidebarIsHovered
 
     @Query(sort: \ChatSession.updatedAt, order: .reverse) private var sessions: [ChatSession]
 
@@ -16,12 +17,34 @@ struct SessionListView: View {
     @State private var renameDraftTitle = ""
     @State private var sessionPendingDelete: ChatSession?
 
+    private var filteredSessions: [ChatSession] {
+        ProjectSessionGrouper.filter(sessions, query: appState.sidebarSearchQuery)
+    }
+
+    private var projectGroups: [ProjectSessionGroup] {
+        let groups = ProjectSessionGrouper.group(
+            filteredSessions,
+            pinnedPaths: settingsStore.settings.pinnedProjectPaths
+        )
+        let trimmed = appState.sidebarSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return groups }
+
+        let needle = trimmed.lowercased()
+        return groups.filter { group in
+            !group.sessions.isEmpty
+                || group.projectName.lowercased().contains(needle)
+                || group.cwdPath.lowercased().contains(needle)
+        }
+    }
+
     var body: some View {
         Group {
-            if sessions.isEmpty {
+            if sessions.isEmpty && settingsStore.settings.pinnedProjectPaths.isEmpty {
                 emptyState
+            } else if projectGroups.isEmpty {
+                noSearchResults
             } else {
-                sessionList
+                projectGroupList
             }
         }
         .alert(
@@ -39,6 +62,12 @@ struct SessionListView: View {
         } message: { _ in
             Text("Enter a new title for this session.")
         }
+        .onAppear {
+            ensureProjectsExpanded()
+        }
+        .onChange(of: filteredSessions.count) { _, _ in
+            ensureProjectsExpanded()
+        }
         .alert(
             "Delete Session?",
             isPresented: deleteAlertBinding,
@@ -55,64 +84,101 @@ struct SessionListView: View {
         }
     }
 
-    private var sessionList: some View {
-        ForEach(sessions, id: \.id) { session in
-            SessionRowView(
-                session: session,
-                isSelected: appState.selectedSessionID == session.id,
-                isAgentMissing: isAgentMissing(session.agentName)
-            )
-            .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .onTapGesture {
-                selectSession(session)
-            }
-            .contextMenu {
-                Button("Rename") {
-                    beginRename(session)
-                }
+    private var projectGroupList: some View {
+        ForEach(projectGroups) { group in
+            DisclosureGroup(
+                isExpanded: expandedBinding(for: group.id)
+            ) {
+                ForEach(group.sessions, id: \.id) { session in
+                    SessionRowView(
+                        session: session,
+                        isSelected: appState.selectedSessionID == session.id,
+                        isAgentMissing: isAgentMissing(session.agentName)
+                    )
+                    .listRowInsets(EdgeInsets(top: 1, leading: 16, bottom: 1, trailing: 8))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .onTapGesture {
+                        selectSession(session)
+                    }
+                    .contextMenu {
+                        Button("Rename") {
+                            beginRename(session)
+                        }
 
-                Button("Delete", role: .destructive) {
-                    sessionPendingDelete = session
+                        Button("Delete", role: .destructive) {
+                            sessionPendingDelete = session
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(group.projectName)
+                        .font(AppTypography.callout())
+                        .fontWeight(.medium)
+
+                    if !group.sessions.isEmpty {
+                        Text("\(group.sessions.count)")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(AppColors.secondaryText)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(AppColors.separator.opacity(0.4))
+                            .clipShape(Capsule())
+                    }
+
+                    Spacer(minLength: 0)
+
+                    SidebarHoverPlusButton(
+                        isVisible: sidebarIsHovered,
+                        isEnabled: appState.grokFound,
+                        help: "New session in \(group.projectName)"
+                    ) {
+                        Task {
+                            await createNewSession(in: group.cwdPath)
+                        }
+                    }
                 }
             }
+            .listRowBackground(Color.clear)
         }
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 22, weight: .light))
-                .foregroundStyle(AppColors.secondaryText.opacity(0.7))
-
+        VStack(alignment: .leading, spacing: 8) {
             Text("No sessions yet")
                 .font(AppTypography.callout())
                 .fontWeight(.medium)
                 .foregroundStyle(.primary)
 
-            Text("Start a chat in your default project folder.")
+            Text("Use New Chat above, or hover Projects and tap + to add a folder.")
                 .font(AppTypography.caption())
                 .foregroundStyle(AppColors.secondaryText)
-
-            Button {
-                Task {
-                    await runtimeCoordinator.createNewSession(
-                        settingsStore: settingsStore,
-                        appState: appState
-                    )
-                }
-            } label: {
-                Label("New Session", systemImage: "plus")
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(AppColors.accent)
-            .controlSize(.small)
-            .disabled(!appState.grokFound)
         }
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .listRowBackground(Color.clear)
+    }
+
+    private var noSearchResults: some View {
+        Text("No matching sessions")
+            .font(AppTypography.caption())
+            .foregroundStyle(AppColors.secondaryText)
+            .padding(.vertical, 8)
+            .listRowBackground(Color.clear)
+    }
+
+    private func expandedBinding(for projectID: String) -> Binding<Bool> {
+        Binding(
+            get: { appState.expandedProjectPaths.contains(projectID) },
+            set: { isExpanded in
+                if isExpanded {
+                    appState.expandedProjectPaths.insert(projectID)
+                } else {
+                    appState.expandedProjectPaths.remove(projectID)
+                }
+            }
+        )
     }
 
     private var renameAlertBinding: Binding<Bool> {
@@ -135,6 +201,12 @@ struct SessionListView: View {
                 }
             }
         )
+    }
+
+    private func ensureProjectsExpanded() {
+        for group in projectGroups {
+            appState.expandedProjectPaths.insert(group.id)
+        }
     }
 
     private func isAgentMissing(_ agentName: String?) -> Bool {
@@ -171,6 +243,15 @@ struct SessionListView: View {
         } catch {
             chatViewModel.showError(from: error)
         }
+    }
+
+    private func createNewSession(in cwdPath: String) async {
+        let cwdURL = URL(fileURLWithPath: cwdPath, isDirectory: true)
+        await runtimeCoordinator.createNewSession(
+            cwd: cwdURL,
+            settingsStore: settingsStore,
+            appState: appState
+        )
     }
 
     private func confirmDelete(_ session: ChatSession) {

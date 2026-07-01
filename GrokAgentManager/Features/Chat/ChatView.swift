@@ -11,46 +11,57 @@ struct ChatView: View {
     @Environment(\.grokAuthService) private var authService
 
     @State private var availableAgents: [AgentProfile] = []
+    @State private var availableModels: [String] = []
+    @State private var gitBranch: String?
     @State private var isSigningIn = false
+    @State private var autoApproveBinding = true
 
     var body: some View {
         @Bindable var chatViewModel = chatViewModel
 
-        VStack(spacing: 0) {
-            bannerSection
+        ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+                blockingBannerSection
 
-            header
+                MessageListView(
+                    messages: chatViewModel.messages,
+                    isStreaming: chatViewModel.isStreaming,
+                    projectName: chatViewModel.cwd?.lastPathComponent
+                )
 
-            Divider()
-                .overlay(AppColors.separator)
+                ChatComposerView(
+                    text: $chatViewModel.inputText,
+                    autoApprove: $autoApproveBinding,
+                    canSend: chatViewModel.canSend,
+                    isInputDisabled: chatViewModel.isStreaming || isAuthBlocking,
+                    models: availableModels,
+                    selectedModel: sessionModelLabel,
+                    isModelDisabled: !appState.grokFound || sessionCoordinator.isModelLocked,
+                    cwd: chatViewModel.cwd,
+                    agents: availableAgents,
+                    selectedAgentName: sessionCoordinator.selectedAgentName,
+                    isFolderDisabled: !appState.grokFound || !chatViewModel.messages.isEmpty,
+                    isAgentDisabled: !appState.grokFound
+                        || sessionCoordinator.activeSession?.isAgentLocked == true,
+                    gitBranch: gitBranch,
+                    onSend: {
+                        Task { await sendMessage() }
+                    },
+                    onModelSelect: { model in
+                        handleModelSelected(model)
+                    },
+                    onFolderSelect: { url in
+                        Task { await handleFolderSelected(url) }
+                    },
+                    onAgentSelect: { agentName in
+                        handleAgentSelected(agentName)
+                    }
+                )
+            }
 
-            MessageListView(
-                messages: chatViewModel.messages,
-                isStreaming: chatViewModel.isStreaming
-            )
-
-            Divider()
-                .overlay(AppColors.separator)
-
-            ChatInputView(
-                text: $chatViewModel.inputText,
-                canSend: chatViewModel.canSend,
-                isInputDisabled: chatViewModel.isStreaming || isAuthBlocking,
-                onSend: {
-                    Task { await sendMessage() }
-                }
-            )
+            toastOverlay
         }
-        .background(AppColors.background)
-        .task(id: agentRefreshKey) {
-            await loadAgents()
-        }
-        .onAppear {
-            syncAuthStateToViewModel()
-        }
-        .onChange(of: appState.authState) { _, _ in
-            syncAuthStateToViewModel()
-        }
+        .background(AppColors.canvasBackground)
         .overlay {
             if let prompt = permissionHandler.pendingPrompt {
                 ZStack {
@@ -71,6 +82,31 @@ struct ChatView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: permissionHandler.pendingPrompt != nil)
+        .task(id: agentRefreshKey) {
+            await loadAgents()
+        }
+        .task(id: modelRefreshKey) {
+            await loadModels()
+        }
+        .task(id: gitRefreshKey) {
+            await loadGitBranch()
+        }
+        .onAppear {
+            syncAuthStateToViewModel()
+            autoApproveBinding = permissionHandler.autoApprove
+        }
+        .onChange(of: appState.authState) { _, _ in
+            syncAuthStateToViewModel()
+        }
+        .onChange(of: autoApproveBinding) { _, newValue in
+            permissionHandler.autoApprove = newValue
+            settingsStore.settings.autoApprove = newValue
+            settingsStore.save()
+            runtimeCoordinator.sessionDependencies.syncSettings(settingsStore.settings)
+        }
+        .onChange(of: permissionHandler.autoApprove) { _, newValue in
+            autoApproveBinding = newValue
+        }
     }
 
     private var isAuthBlocking: Bool {
@@ -92,10 +128,21 @@ struct ChatView: View {
         ].joined(separator: "|")
     }
 
+    private var modelRefreshKey: String {
+        [
+            appState.grokFound.description,
+            appState.resolvedGrokPath?.path ?? "none",
+        ].joined(separator: "|")
+    }
+
+    private var gitRefreshKey: String {
+        chatViewModel.cwd?.path ?? "none"
+    }
+
     // MARK: - Banners
 
     @ViewBuilder
-    private var bannerSection: some View {
+    private var blockingBannerSection: some View {
         if !appState.grokFound {
             StatusBanner.grokNotFound {
                 appState.selectedSidebarItem = .settings
@@ -124,10 +171,6 @@ struct ChatView: View {
                     Task { await signInFromBanner() }
                 }
             )
-        } else if case .resumeFailed(let message) = chatViewModel.banner {
-            StatusBanner.resumeFailed(message: message) {
-                Task { await startFreshSession() }
-            }
         } else if isSelectedAgentMissing {
             StatusBanner(
                 icon: "exclamationmark.triangle.fill",
@@ -135,12 +178,29 @@ struct ChatView: View {
                 title: "Agent not found",
                 message: missingAgentBannerMessage
             )
-        } else if case .connectionLost(let message) = chatViewModel.banner {
-            StatusBanner.connectionLost(message: message) {
-                Task { await restartSession() }
+        }
+    }
+
+    @ViewBuilder
+    private var toastOverlay: some View {
+        if let toast = chatViewModel.toastBanner {
+            VStack {
+                Spacer()
+
+                ErrorToastView(
+                    title: chatViewModel.toastTitle,
+                    message: chatViewModel.toastMessage,
+                    retryTitle: toastRetryTitle(for: toast),
+                    onRetry: toastRetryAction(for: toast),
+                    onDismiss: {
+                        chatViewModel.dismissToast()
+                    }
+                )
+                .padding(.bottom, 24)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-        } else if case .error(let message) = chatViewModel.banner {
-            StatusBanner.error(message)
+            .padding(.horizontal, 20)
+            .animation(.easeInOut(duration: 0.2), value: chatViewModel.toastBanner != nil)
         }
     }
 
@@ -154,55 +214,6 @@ struct ChatView: View {
     private var missingAgentBannerMessage: String {
         let agentName = sessionCoordinator.selectedAgentName ?? "Unknown"
         return "\"\(agentName)\" is no longer available. New sessions will need a different agent."
-    }
-
-    // MARK: - Header
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            FolderPickerField(path: chatViewModel.cwd) { url in
-                Task { await handleFolderSelected(url) }
-            }
-            .disabled(!appState.grokFound || !chatViewModel.messages.isEmpty)
-
-            AgentPicker(
-                agents: availableAgents,
-                selectedAgentName: sessionCoordinator.selectedAgentName,
-                isDisabled: !appState.grokFound || sessionCoordinator.activeSession?.isAgentLocked == true,
-                onSelect: { agentName in
-                    if let agentName,
-                       !availableAgents.contains(where: { $0.name == agentName && $0.parseError == nil }) {
-                        chatViewModel.showError(
-                            from: SessionCoordinatorError.agentNotFound(name: agentName)
-                        )
-                        return
-                    }
-
-                    do {
-                        try sessionCoordinator.updateAgentSelection(agentName)
-                    } catch {
-                        chatViewModel.showError(from: error)
-                    }
-                }
-            )
-
-            Spacer()
-
-            Label(sessionModelLabel, systemImage: "cpu")
-                .font(AppTypography.mono(12))
-                .foregroundStyle(AppColors.secondaryText)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(AppColors.cardBackground)
-                .clipShape(Capsule())
-                .overlay {
-                    Capsule()
-                        .stroke(AppColors.separator, lineWidth: 1)
-                }
-                .help("Model: \(sessionModelLabel)")
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
     }
 
     private var sessionModelLabel: String {
@@ -237,6 +248,28 @@ struct ChatView: View {
         }
     }
 
+    private func loadModels() async {
+        guard appState.grokFound, let grokURL = appState.resolvedGrokPath else {
+            availableModels = []
+            return
+        }
+
+        let service = GrokModelsService(grokURL: grokURL)
+        do {
+            availableModels = try await service.fetchModels()
+        } catch {
+            availableModels = [settingsStore.settings.defaultModel]
+        }
+    }
+
+    private func loadGitBranch() async {
+        guard let cwd = chatViewModel.cwd else {
+            gitBranch = nil
+            return
+        }
+        gitBranch = await GitBranchService.currentBranch(cwd: cwd)
+    }
+
     private func handleFolderSelected(_ url: URL) async {
         guard appState.grokFound else { return }
 
@@ -249,6 +282,55 @@ struct ChatView: View {
             appState.selectedSessionID = sessionCoordinator.activeSession?.id
         } catch {
             chatViewModel.showError(from: error)
+        }
+    }
+
+    private func handleAgentSelected(_ agentName: String?) {
+        if let agentName,
+           !availableAgents.contains(where: { $0.name == agentName && $0.parseError == nil }) {
+            chatViewModel.showError(
+                from: SessionCoordinatorError.agentNotFound(name: agentName)
+            )
+            return
+        }
+
+        do {
+            try sessionCoordinator.updateAgentSelection(agentName)
+        } catch {
+            chatViewModel.showError(from: error)
+        }
+    }
+
+    private func handleModelSelected(_ model: String) {
+        settingsStore.settings.defaultModel = model
+        settingsStore.save()
+
+        do {
+            try sessionCoordinator.updateModelSelection(model)
+        } catch {
+            chatViewModel.showError(from: error)
+        }
+    }
+
+    private func toastRetryTitle(for toast: ChatBanner) -> String? {
+        switch toast {
+        case .resumeFailed:
+            return "Start Fresh"
+        case .connectionLost:
+            return "Restart Session"
+        default:
+            return nil
+        }
+    }
+
+    private func toastRetryAction(for toast: ChatBanner) -> (() -> Void)? {
+        switch toast {
+        case .resumeFailed:
+            return { Task { await startFreshSession() } }
+        case .connectionLost:
+            return { Task { await restartSession() } }
+        default:
+            return nil
         }
     }
 
@@ -299,6 +381,7 @@ struct ChatView: View {
     private func startFreshSession() async {
         do {
             try await sessionCoordinator.startFreshSession()
+            chatViewModel.dismissToast()
         } catch {
             chatViewModel.showError(from: error)
         }
@@ -307,6 +390,7 @@ struct ChatView: View {
     private func restartSession() async {
         do {
             try await sessionCoordinator.reconnectSession()
+            chatViewModel.dismissToast()
         } catch {
             chatViewModel.showError(from: error)
         }

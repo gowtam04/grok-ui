@@ -22,4 +22,7 @@ final class AppState {
     var grokFound: Bool = false
     var resolvedGrokPath: URL?
     var grokVersion: String?
+    var sidebarSearchQuery = ""
+    var isSidebarSearchExpanded = false
+    var expandedProjectPaths: Set<String> = []
 }

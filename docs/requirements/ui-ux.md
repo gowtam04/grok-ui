@@ -50,36 +50,35 @@ Right panel width: ~280–340pt, collapsible (keyboard shortcut nice-to-have).
 
 ### Chat (Main — Default)
 
-**Header area (within main content):**
+**Canvas (center pane):**
 
-- Project folder picker (shows full path on hover; basename in field).
-- Agent dropdown (searchable if many agents).
-- Model indicator (read-only or quick-switch if grok supports mid-session — defer to v1.1).
+- Deeper `canvasBackground` than side rails; subtle focus border on the content column.
+- Empty state: centered contextual prompt ("What should we build in {project}?"), no illustration.
+- Scrollable transcript when messages exist.
+
+**Floating composer (bottom of canvas):**
+
+- Centered elevated input card (~640pt max width) with permission mode pill, model picker, attach stub, voice stub, compact send.
+- Context bar directly below input: project folder, agent, work mode (stub), git branch.
+- Placeholder: "Ask Grok…"
+- Keyboard: Return = send, Shift+Return = newline.
 
 **Message area:**
 
-- Scrollable transcript.
 - User messages: right-aligned or distinct background bubble.
 - Assistant messages: left-aligned, full-width text, markdown rendering (code blocks, inline code, lists).
 - Streaming indicator on active assistant message.
-- Timestamps optional (subtle, on hover).
 
-**Input area:**
+**Status treatment:**
 
-- Multi-line text field with rounded rect border.
-- Send button (primary); disabled while streaming or unauthenticated.
-- Placeholder: "Ask Grok…" 
-- Keyboard: Return = send, Shift+Return = newline.
-
-**Banners (overlay top of chat):**
-
-- Not authenticated.
-- grok not found.
-- Session error / reconnect.
+- Top banner: grok not found, auth checking, not authenticated only.
+- Dismissible toast overlay: runtime errors, connection lost, resume failed (humanized messages).
 
 ### Right Panel (Chat Context)
 
-Three stacked sections, vertically resizable or fixed proportional:
+Quick-action cards at top (Files, Browser, Review, Terminal — stubs where not yet implemented), then live activity when present:
+
+Three stacked activity sections when streaming or data exists:
 
 #### 1. Activity (Tool Calls)
 

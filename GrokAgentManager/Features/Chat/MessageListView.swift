@@ -3,6 +3,7 @@ import SwiftUI
 struct MessageListView: View {
     let messages: [ChatMessageItem]
     var isStreaming: Bool = false
+    var projectName: String?
 
     private let bottomAnchorID = "message-list-bottom"
 
@@ -11,8 +12,7 @@ struct MessageListView: View {
             ScrollView {
                 if messages.isEmpty {
                     emptyState
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 80)
+                        .frame(maxWidth: .infinity, minHeight: 420)
                 } else {
                     LazyVStack(alignment: .leading, spacing: 20) {
                         ForEach(messages) { message in
@@ -46,22 +46,25 @@ struct MessageListView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 36, weight: .light))
-                .foregroundStyle(AppColors.secondaryText.opacity(0.6))
+        VStack(spacing: 10) {
+            Spacer(minLength: 0)
 
-            Text("Start a session")
-                .font(AppTypography.title())
+            Text(emptyPrompt)
+                .font(AppTypography.displayPrompt())
                 .foregroundStyle(.primary)
-
-            Text("Pick a project folder and ask Grok to help with your codebase.")
-                .font(AppTypography.body())
-                .foregroundStyle(AppColors.secondaryText)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 360)
+                .frame(maxWidth: 520)
+
+            Spacer(minLength: 0)
         }
-        .padding(32)
+        .padding(.horizontal, 32)
+    }
+
+    private var emptyPrompt: String {
+        if let projectName, !projectName.isEmpty {
+            return "What should we build in \(projectName)?"
+        }
+        return "What should we build?"
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {

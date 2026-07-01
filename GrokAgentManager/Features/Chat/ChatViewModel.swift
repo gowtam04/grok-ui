@@ -47,14 +47,50 @@ final class ChatViewModel {
         return false
     }
 
-    var banner: ChatBanner? {
+    /// Blocking states shown as top banners (grok missing, auth required).
+    var blockingBanner: ChatBanner? {
         if !grokAvailable {
             return .grokNotFound
         }
         if !isAuthenticated && !isAuthChecking {
             return .notAuthenticated
         }
-        return errorBanner
+        return nil
+    }
+
+    /// Runtime errors shown as dismissible toasts.
+    var toastBanner: ChatBanner? {
+        errorBanner
+    }
+
+    var toastTitle: String {
+        guard let toastBanner else { return "" }
+        switch toastBanner {
+        case .error(let message):
+            return toastMessageParts(message).title
+        case .resumeFailed:
+            return "Could not resume session"
+        case .connectionLost:
+            return "Grok process disconnected"
+        default:
+            return "Something went wrong"
+        }
+    }
+
+    var toastMessage: String {
+        guard let toastBanner else { return "" }
+        switch toastBanner {
+        case .error(let message):
+            return toastMessageParts(message).message
+        case .resumeFailed(let message), .connectionLost(let message):
+            return message
+        default:
+            return ""
+        }
+    }
+
+    var banner: ChatBanner? {
+        blockingBanner ?? toastBanner
     }
 
     func updateAuth(isAuthenticated: Bool, isChecking: Bool) {
@@ -139,7 +175,11 @@ final class ChatViewModel {
     }
 
     func showError(from error: Error) {
-        errorBanner = .error(Self.userFriendlyMessage(for: error))
+        errorBanner = .error(UserFacingErrorMapper.message(for: error))
+    }
+
+    func dismissToast() {
+        errorBanner = nil
     }
 
     func abortPendingSend(restoreText: String? = nil) {
@@ -169,30 +209,15 @@ final class ChatViewModel {
         }
     }
 
-    private static func userFriendlyMessage(for error: Error) -> String {
-        if let coordinatorError = error as? SessionCoordinatorError {
-            switch coordinatorError {
-            case .noActiveSession:
-                return "Select a project folder before sending a message."
-            case .invalidDefaultWorkingDirectory(let path):
-                return "Default project folder does not exist or is not a directory: \(path). Update it in Settings."
-            case .agentNotFound(let name):
-                return "Agent \"\(name)\" was not found. Choose a different profile or refresh the agent list."
+    private func toastMessageParts(_ message: String) -> (title: String, message: String) {
+        if let colonIndex = message.firstIndex(of: ":") {
+            let title = String(message[..<colonIndex]).trimmingCharacters(in: .whitespaces)
+            let detail = String(message[message.index(after: colonIndex)...])
+                .trimmingCharacters(in: .whitespaces)
+            if !title.isEmpty, !detail.isEmpty {
+                return (title, detail)
             }
         }
-
-        if let processError = error as? GrokProcessRunnerError {
-            switch processError {
-            case .timedOut(let seconds):
-                return "Grok timed out after \(Int(seconds)) seconds."
-            case .launchFailed(let message):
-                return "Could not start Grok: \(message)"
-            case .nonZeroExit(_, let stderr):
-                let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmed.isEmpty ? "Grok exited with an error." : trimmed
-            }
-        }
-
-        return error.localizedDescription
+        return ("Something went wrong", message)
     }
 }

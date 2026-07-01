@@ -7,20 +7,22 @@ struct ToolCallLogView: View {
     @State private var expandedEventIDs: Set<UUID> = []
 
     var body: some View {
-        ActivitySectionCard(
-            title: "Tools",
-            symbol: "wrench.and.screwdriver",
-            badge: events.isEmpty ? nil : "\(events.count)"
-        ) {
-            if events.isEmpty {
-                emptyState
-            } else {
-                VStack(spacing: 8) {
-                    ForEach(events, id: \.id) { event in
-                        ToolCallRowView(
-                            event: event,
-                            isExpanded: expandedBinding(for: event.id)
-                        )
+        if !events.isEmpty || isStreaming {
+            ActivitySectionCard(
+                title: "Tools",
+                symbol: "wrench.and.screwdriver",
+                badge: events.isEmpty ? nil : "\(events.count)"
+            ) {
+                if events.isEmpty {
+                    emptyState
+                } else {
+                    VStack(spacing: 8) {
+                        ForEach(events, id: \.id) { event in
+                            ToolCallRowView(
+                                event: event,
+                                isExpanded: expandedBinding(for: event.id)
+                            )
+                        }
                     }
                 }
             }

@@ -173,6 +173,17 @@ final class SessionCoordinator {
         try sessionStore.save()
     }
 
+    func updateModelSelection(_ model: String) throws {
+        guard let session = activeSession, session.messages.isEmpty else { return }
+        session.modelId = model
+        try sessionStore.save()
+    }
+
+    var isModelLocked: Bool {
+        guard let session = activeSession else { return false }
+        return !session.messages.isEmpty
+    }
+
     func sendMessage(_ text: String) async throws {
         guard let session = activeSession, cwd != nil else {
             throw SessionCoordinatorError.noActiveSession

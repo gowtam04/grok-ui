@@ -56,6 +56,11 @@ final class SettingsStoreTests: XCTestCase {
             store.settings.debugLogging,
             "debugLogging should default to false until user enables advanced logging"
         )
+        XCTAssertEqual(
+            store.settings.pinnedProjectPaths,
+            [],
+            "pinnedProjectPaths should default to empty until user adds folders"
+        )
     }
 
     func testAppSettingsDefaultsStaticMatchesStoreInitialState() {
@@ -87,7 +92,8 @@ final class SettingsStoreTests: XCTestCase {
             autoApprove: false,
             useACP: false,
             hasCompletedSetup: true,
-            debugLogging: true
+            debugLogging: true,
+            pinnedProjectPaths: ["/Users/test/oak", "/Users/test/grok-ui"]
         )
 
         store.settings = expected
@@ -108,6 +114,18 @@ final class SettingsStoreTests: XCTestCase {
 
         let reloaded = SettingsStore(userDefaults: userDefaults)
         XCTAssertEqual(reloaded.settings.grokPath, "")
+    }
+
+    func testSavingPinnedProjectPathsRoundTripsThroughUserDefaults() {
+        var store = SettingsStore(userDefaults: userDefaults)
+        let expected = ["/Users/test/oak", "/Users/test/grok-ui"]
+
+        store.settings.pinnedProjectPaths = expected
+        store.save()
+
+        let reloaded = SettingsStore(userDefaults: userDefaults)
+
+        XCTAssertEqual(reloaded.settings.pinnedProjectPaths, expected)
     }
 
     func testIsolatedUserDefaultsSuiteDoesNotLeakBetweenStores() {
