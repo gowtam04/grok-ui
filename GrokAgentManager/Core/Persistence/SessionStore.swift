@@ -48,6 +48,17 @@ final class SessionStore {
         modelContext.delete(session)
     }
 
+    func deleteSessions(cwdPath: String) throws -> [ChatSession] {
+        let normalizedPath = ProjectSessionGrouper.normalizePath(cwdPath)
+        let matching = try fetchAll().filter {
+            ProjectSessionGrouper.normalizePath($0.cwdPath) == normalizedPath
+        }
+        for session in matching {
+            modelContext.delete(session)
+        }
+        return matching
+    }
+
     func appendMessage(
         to session: ChatSession,
         role: MessageRole,

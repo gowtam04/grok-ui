@@ -126,6 +126,23 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertTrue(remainingMessages.isEmpty, "Deleting a session should cascade-delete its messages")
     }
 
+    func testDeleteSessionsByCwdPathRemovesAllMatching() throws {
+        let keepPath = "/tmp/keep-project"
+        let deletePath = "/tmp/delete-project"
+
+        _ = try store.createSession(cwdPath: deletePath, modelId: "grok-build")
+        _ = try store.createSession(cwdPath: deletePath, modelId: "grok-build")
+        _ = try store.createSession(cwdPath: keepPath, modelId: "grok-build")
+        try store.save()
+
+        let deleted = try store.deleteSessions(cwdPath: deletePath)
+        try store.save()
+
+        XCTAssertEqual(deleted.count, 2)
+        XCTAssertEqual(try store.fetchAll().count, 1)
+        XCTAssertEqual(try store.fetchAll().first?.cwdPath, keepPath)
+    }
+
     // MARK: - update title
 
     func testUpdateSessionTitlePersistsAfterSave() throws {

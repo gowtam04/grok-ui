@@ -203,6 +203,32 @@ final class SessionResumeTests: XCTestCase {
         XCTAssertTrue(transport.disconnectCalled)
     }
 
+    func testDeleteProjectClearsActiveState() async throws {
+        let transport = MockResumeTransport()
+        let store = makeSessionStore()
+        let deletePath = defaultCWD.path
+        let keepPath = "/tmp/other-project"
+
+        let activeSession = try store.createSession(cwdPath: deletePath, modelId: defaultModel)
+        _ = try store.createSession(cwdPath: deletePath, modelId: defaultModel)
+        _ = try store.createSession(cwdPath: keepPath, modelId: defaultModel)
+        _ = try store.appendMessage(to: activeSession, role: .user, content: "Active")
+        try store.save()
+
+        let (coordinator, chatViewModel, _) = makeCoordinator(transport: transport, sessionStore: store)
+        try await coordinator.selectSession(activeSession)
+        XCTAssertEqual(coordinator.activeSession?.id, activeSession.id)
+
+        try coordinator.deleteProject(cwdPath: deletePath)
+
+        XCTAssertNil(coordinator.activeSession)
+        XCTAssertNil(chatViewModel.cwd)
+        XCTAssertTrue(chatViewModel.messages.isEmpty)
+        XCTAssertEqual(try store.fetchAll().count, 1)
+        XCTAssertEqual(try store.fetchAll().first?.cwdPath, keepPath)
+        XCTAssertTrue(transport.disconnectCalled)
+    }
+
     // MARK: - SessionRuntime unit tests
 
     func testAttachmentStrategyResumeWhenGrokSessionIdPresent() {

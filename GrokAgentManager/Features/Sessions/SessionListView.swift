@@ -1,6 +1,18 @@
 import SwiftData
 import SwiftUI
 
+private struct PendingSessionDeletion: Identifiable {
+    let id: UUID
+    let title: String
+}
+
+private struct PendingProjectDeletion: Identifiable {
+    let id: String
+    let projectName: String
+    let cwdPath: String
+    let sessionCount: Int
+}
+
 struct SessionListView: View {
     @Environment(AppState.self) private var appState
     @Environment(SessionCoordinator.self) private var sessionCoordinator
@@ -15,7 +27,8 @@ struct SessionListView: View {
 
     @State private var sessionPendingRename: ChatSession?
     @State private var renameDraftTitle = ""
-    @State private var sessionPendingDelete: ChatSession?
+    @State private var pendingSessionDeletion: PendingSessionDeletion?
+    @State private var pendingProjectDeletion: PendingProjectDeletion?
 
     private var filteredSessions: [ChatSession] {
         ProjectSessionGrouper.filter(sessions, query: appState.sidebarSearchQuery)
@@ -38,49 +51,37 @@ struct SessionListView: View {
     }
 
     var body: some View {
-        Group {
-            if sessions.isEmpty && settingsStore.settings.pinnedProjectPaths.isEmpty {
-                emptyState
-            } else if projectGroups.isEmpty {
-                noSearchResults
-            } else {
-                projectGroupList
+        sessionListContent
+            .modifier(RenameSessionAlertModifier(
+                sessionPendingRename: $sessionPendingRename,
+                renameDraftTitle: $renameDraftTitle,
+                onSave: saveRename
+            ))
+            .modifier(DeleteSessionAlertModifier(
+                pendingSessionDeletion: $pendingSessionDeletion,
+                onConfirm: confirmDelete
+            ))
+            .modifier(DeleteProjectAlertModifier(
+                pendingProjectDeletion: $pendingProjectDeletion,
+                message: deleteProjectMessage,
+                onConfirm: confirmDeleteProject
+            ))
+            .onAppear {
+                ensureProjectsExpanded()
             }
-        }
-        .alert(
-            "Rename Session",
-            isPresented: renameAlertBinding,
-            presenting: sessionPendingRename
-        ) { session in
-            TextField("Title", text: $renameDraftTitle)
-            Button("Save") {
-                saveRename(for: session)
+            .onChange(of: filteredSessions.count) { _, _ in
+                ensureProjectsExpanded()
             }
-            Button("Cancel", role: .cancel) {
-                sessionPendingRename = nil
-            }
-        } message: { _ in
-            Text("Enter a new title for this session.")
-        }
-        .onAppear {
-            ensureProjectsExpanded()
-        }
-        .onChange(of: filteredSessions.count) { _, _ in
-            ensureProjectsExpanded()
-        }
-        .alert(
-            "Delete Session?",
-            isPresented: deleteAlertBinding,
-            presenting: sessionPendingDelete
-        ) { session in
-            Button("Delete", role: .destructive) {
-                confirmDelete(session)
-            }
-            Button("Cancel", role: .cancel) {
-                sessionPendingDelete = nil
-            }
-        } message: { session in
-            Text("Remove \"\(session.title)\" from your local history? This cannot be undone.")
+    }
+
+    @ViewBuilder
+    private var sessionListContent: some View {
+        if sessions.isEmpty && settingsStore.settings.pinnedProjectPaths.isEmpty {
+            emptyState
+        } else if projectGroups.isEmpty {
+            noSearchResults
+        } else {
+            projectGroupList
         }
     }
 
@@ -106,8 +107,11 @@ struct SessionListView: View {
                             beginRename(session)
                         }
 
-                        Button("Delete", role: .destructive) {
-                            sessionPendingDelete = session
+                        Button("Delete") {
+                            pendingSessionDeletion = PendingSessionDeletion(
+                                id: session.id,
+                                title: session.title
+                            )
                         }
                     }
                 }
@@ -137,6 +141,16 @@ struct SessionListView: View {
                         Task {
                             await createNewSession(in: group.cwdPath)
                         }
+                    }
+                }
+                .contextMenu {
+                    Button("Delete Project", role: .destructive) {
+                        pendingProjectDeletion = PendingProjectDeletion(
+                            id: group.id,
+                            projectName: group.projectName,
+                            cwdPath: group.cwdPath,
+                            sessionCount: group.sessions.count
+                        )
                     }
                 }
             }
@@ -176,28 +190,6 @@ struct SessionListView: View {
                     appState.expandedProjectPaths.insert(projectID)
                 } else {
                     appState.expandedProjectPaths.remove(projectID)
-                }
-            }
-        )
-    }
-
-    private var renameAlertBinding: Binding<Bool> {
-        Binding(
-            get: { sessionPendingRename != nil },
-            set: { isPresented in
-                if !isPresented {
-                    sessionPendingRename = nil
-                }
-            }
-        )
-    }
-
-    private var deleteAlertBinding: Binding<Bool> {
-        Binding(
-            get: { sessionPendingDelete != nil },
-            set: { isPresented in
-                if !isPresented {
-                    sessionPendingDelete = nil
                 }
             }
         )
@@ -254,17 +246,160 @@ struct SessionListView: View {
         )
     }
 
-    private func confirmDelete(_ session: ChatSession) {
-        let wasSelected = appState.selectedSessionID == session.id
+    private func confirmDelete(sessionID: UUID) {
+        let wasSelected = appState.selectedSessionID == sessionID
+        pendingSessionDeletion = nil
+
+        guard let session = sessions.first(where: { $0.id == sessionID }) else { return }
 
         do {
             try sessionCoordinator.deleteSession(session)
             if wasSelected {
                 appState.selectedSessionID = nil
             }
-            sessionPendingDelete = nil
         } catch {
             chatViewModel.showError(from: error)
+        }
+    }
+
+    private func deleteProjectMessage(for request: PendingProjectDeletion) -> String {
+        if request.sessionCount == 0 {
+            return "Remove \"\(request.projectName)\" from your projects?"
+        }
+
+        let sessionLabel = request.sessionCount == 1 ? "1 session" : "\(request.sessionCount) sessions"
+        return """
+        Delete "\(request.projectName)" and all \(sessionLabel)? \
+        This removes local chat history only and cannot be undone.
+        """
+    }
+
+    private func confirmDeleteProject(_ request: PendingProjectDeletion) {
+        let normalizedPath = ProjectSessionGrouper.normalizePath(request.cwdPath)
+        let wasSelectedInProject = sessions.contains { session in
+            session.id == appState.selectedSessionID
+                && ProjectSessionGrouper.normalizePath(session.cwdPath) == normalizedPath
+        }
+        pendingProjectDeletion = nil
+
+        do {
+            try sessionCoordinator.deleteProject(cwdPath: request.cwdPath)
+            settingsStore.settings.pinnedProjectPaths.removeAll {
+                ProjectSessionGrouper.normalizePath($0) == normalizedPath
+            }
+            settingsStore.save()
+
+            appState.expandedProjectPaths.remove(request.id)
+
+            if wasSelectedInProject {
+                appState.selectedSessionID = nil
+            }
+        } catch {
+            chatViewModel.showError(from: error)
+        }
+    }
+}
+
+private struct RenameSessionAlertModifier: ViewModifier {
+    @Binding var sessionPendingRename: ChatSession?
+    @Binding var renameDraftTitle: String
+    let onSave: (ChatSession) -> Void
+
+    private var isPresented: Binding<Bool> {
+        Binding(
+            get: { sessionPendingRename != nil },
+            set: { isPresented in
+                if !isPresented {
+                    sessionPendingRename = nil
+                }
+            }
+        )
+    }
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Rename Session",
+            isPresented: isPresented,
+            presenting: sessionPendingRename
+        ) { session in
+            TextField("Title", text: $renameDraftTitle)
+            Button("Save") {
+                onSave(session)
+            }
+            Button("Cancel", role: .cancel) {
+                sessionPendingRename = nil
+            }
+        } message: { _ in
+            Text("Enter a new title for this session.")
+        }
+    }
+}
+
+private struct DeleteSessionAlertModifier: ViewModifier {
+    @Binding var pendingSessionDeletion: PendingSessionDeletion?
+
+    private var isPresented: Binding<Bool> {
+        Binding(
+            get: { pendingSessionDeletion != nil },
+            set: { isPresented in
+                if !isPresented {
+                    pendingSessionDeletion = nil
+                }
+            }
+        )
+    }
+
+    let onConfirm: (UUID) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Delete Session?",
+            isPresented: isPresented,
+            presenting: pendingSessionDeletion
+        ) { request in
+            Button("Delete", role: .destructive) {
+                onConfirm(request.id)
+            }
+            Button("Cancel", role: .cancel) {
+                pendingSessionDeletion = nil
+            }
+        } message: { request in
+            Text("Remove \"\(request.title)\" from your local history? This cannot be undone.")
+        }
+    }
+}
+
+private struct DeleteProjectAlertModifier: ViewModifier {
+    @Binding var pendingProjectDeletion: PendingProjectDeletion?
+
+    private var isPresented: Binding<Bool> {
+        Binding(
+            get: { pendingProjectDeletion != nil },
+            set: { isPresented in
+                if !isPresented {
+                    pendingProjectDeletion = nil
+                }
+            }
+        )
+    }
+
+    let message: (PendingProjectDeletion) -> String
+    let onConfirm: (PendingProjectDeletion) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Delete Project?",
+            isPresented: isPresented,
+            presenting: pendingProjectDeletion
+        ) { request in
+            Button("Delete", role: .destructive) {
+                onConfirm(request)
+            }
+            Button("Cancel", role: .cancel) {
+                pendingProjectDeletion = nil
+            }
+        } message: { request in
+            Text(message(request))
         }
     }
 }

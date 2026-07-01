@@ -130,20 +130,21 @@ final class SessionCoordinator {
         let wasActive = activeSession?.id == session.id
 
         if wasActive {
-            disconnectTransport()
-            activeSession = nil
-            cwd = nil
-            selectedAgentName = nil
-            liveThought = ""
-            liveToolEvents = []
-            livePlan = []
-            streamingAssistantMessage = nil
-            chatViewModel.cwd = nil
-            chatViewModel.loadMessages(from: [])
-            chatViewModel.clearResumeFailure()
+            clearActiveSessionState()
         }
 
         try sessionStore.delete(session)
+        try sessionStore.save()
+    }
+
+    func deleteProject(cwdPath: String) throws {
+        let deletedSessions = try sessionStore.deleteSessions(cwdPath: cwdPath)
+
+        if let activeSession,
+           deletedSessions.contains(where: { $0.id == activeSession.id }) {
+            clearActiveSessionState()
+        }
+
         try sessionStore.save()
     }
 
@@ -403,6 +404,20 @@ final class SessionCoordinator {
         guard let grokSessionId = transport.grokSessionId else { return }
         session.grokSessionId = grokSessionId
         try? sessionStore.save()
+    }
+
+    private func clearActiveSessionState() {
+        disconnectTransport()
+        activeSession = nil
+        cwd = nil
+        selectedAgentName = nil
+        liveThought = ""
+        liveToolEvents = []
+        livePlan = []
+        streamingAssistantMessage = nil
+        chatViewModel.cwd = nil
+        chatViewModel.loadMessages(from: [])
+        chatViewModel.clearResumeFailure()
     }
 
     private func disconnectTransport() {

@@ -21,11 +21,6 @@ struct MainWindowView: View {
         } content: {
             ContentRouterView()
                 .navigationSplitViewColumnWidth(min: 400, ideal: 600)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 0)
-                        .stroke(AppColors.focusBorder, lineWidth: AppMetrics.focusBorderWidth)
-                        .allowsHitTesting(false)
-                }
                 .toolbar {
                     ToolbarItem(placement: .automatic) {
                         activityPanelToggle
