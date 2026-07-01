@@ -1,0 +1,199 @@
+import XCTest
+@testable import GrokAgentManager
+
+/// Phase 5 contract: `ACPStreamParser` classifies JSON-RPC lines and maps `session/update` payloads to `StreamEvent`s.
+final class ACPStreamParserTests: XCTestCase {
+
+    private let parser = ACPStreamParser()
+    private let decoder = JSONDecoder()
+
+    // MARK: - Response classification
+
+    func testParseLineRecognizesInitializeResponse() {
+        let line = #"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}"#
+
+        let result = parser.parseLine(line)
+
+        guard case .response(let id, let rawData) = result else {
+            return XCTFail("Expected response, got \(result)")
+        }
+
+        XCTAssertEqual(id, .int(1))
+
+        let decoded = try? decoder.decode(
+            ACPJSONRPCResponse<InitializeResult>.self,
+            from: rawData
+        )
+        XCTAssertEqual(decoded?.result.protocolVersion, 1)
+    }
+
+    func testParseLineRecognizesSessionNewResponse() {
+        let line = #"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"sess-abc"}}"#
+
+        let result = parser.parseLine(line)
+
+        guard case .response(let id, let rawData) = result else {
+            return XCTFail("Expected response, got \(result)")
+        }
+
+        XCTAssertEqual(id, .int(2))
+
+        let decoded = try? decoder.decode(
+            ACPJSONRPCResponse<SessionNewResult>.self,
+            from: rawData
+        )
+        XCTAssertEqual(decoded?.result.sessionId, "sess-abc")
+    }
+
+    func testParseLineRecognizesSessionPromptResponse() {
+        let line = #"{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}"#
+
+        let result = parser.parseLine(line)
+
+        guard case .response(let id, let rawData) = result else {
+            return XCTFail("Expected response, got \(result)")
+        }
+
+        XCTAssertEqual(id, .int(3))
+
+        let decoded = try? decoder.decode(
+            ACPJSONRPCResponse<SessionPromptResult>.self,
+            from: rawData
+        )
+        XCTAssertEqual(decoded?.result.stopReason, "end_turn")
+    }
+
+    func testParseLineRecognizesRPCError() {
+        let line = #"{"jsonrpc":"2.0","id":4,"error":{"code":-32600,"message":"Invalid Request"}}"#
+
+        let result = parser.parseLine(line)
+
+        guard case .error(let id, let error) = result else {
+            return XCTFail("Expected error, got \(result)")
+        }
+
+        XCTAssertEqual(id, .int(4))
+        XCTAssertEqual(error.code, -32600)
+        XCTAssertEqual(error.message, "Invalid Request")
+    }
+
+    func testParseLineRecognizesSessionUpdateNotification() {
+        let line = """
+        {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess-1","update":{"sessionUpdate":"agent_message_chunk","text":"Hi"}}}
+        """
+
+        let result = parser.parseLine(line)
+
+        guard case .notification(let method, let notification) = result else {
+            return XCTFail("Expected notification, got \(result)")
+        }
+
+        XCTAssertEqual(method, "session/update")
+        XCTAssertEqual(notification.sessionId, "sess-1")
+        XCTAssertEqual(notification.update.sessionUpdate, "agent_message_chunk")
+        XCTAssertEqual(notification.update.text, "Hi")
+    }
+
+    func testParseLineIgnoresEmptyLine() {
+        XCTAssertEqual(parser.parseLine(""), .ignored)
+        XCTAssertEqual(parser.parseLine("   "), .ignored)
+    }
+
+    func testParseLineMarksMalformedJSON() {
+        let line = "not-json"
+
+        guard case .malformed(let badLine) = parser.parseLine(line) else {
+            return XCTFail("Expected malformed result")
+        }
+
+        XCTAssertEqual(badLine, line)
+    }
+
+    // MARK: - Stream event mapping
+
+    func testStreamEventsMapsAgentMessageChunk() {
+        let notification = SessionUpdateNotification(
+            sessionId: "sess-1",
+            update: SessionUpdatePayload(
+                sessionUpdate: "agent_message_chunk",
+                text: "Hello",
+                tool: nil,
+                title: nil,
+                status: nil,
+                toolCallId: nil,
+                result: nil
+            )
+        )
+
+        XCTAssertEqual(
+            ACPStreamParser.streamEvents(from: notification),
+            [.messageChunk("Hello")]
+        )
+    }
+
+    func testStreamEventsMapsAgentThoughtChunk() {
+        let notification = SessionUpdateNotification(
+            sessionId: "sess-1",
+            update: SessionUpdatePayload(
+                sessionUpdate: "agent_thought_chunk",
+                text: "Thinking…",
+                tool: nil,
+                title: nil,
+                status: nil,
+                toolCallId: nil,
+                result: nil
+            )
+        )
+
+        XCTAssertEqual(
+            ACPStreamParser.streamEvents(from: notification),
+            [.thoughtChunk("Thinking…")]
+        )
+    }
+
+    func testStreamEventsMapsToolCallAndPlan() {
+        let toolCall = SessionUpdateNotification(
+            sessionId: "sess-1",
+            update: SessionUpdatePayload(
+                sessionUpdate: "tool_call",
+                text: nil,
+                tool: "read_file",
+                title: nil,
+                status: nil,
+                toolCallId: nil,
+                result: nil
+            )
+        )
+        let plan = SessionUpdateNotification(
+            sessionId: "sess-1",
+            update: SessionUpdatePayload(
+                sessionUpdate: "plan",
+                text: nil,
+                tool: nil,
+                title: nil,
+                status: nil,
+                toolCallId: nil,
+                result: nil
+            )
+        )
+
+        XCTAssertEqual(ACPStreamParser.streamEvents(from: toolCall), [.toolCall])
+        XCTAssertEqual(ACPStreamParser.streamEvents(from: plan), [.plan])
+    }
+
+    // MARK: - Spawn arguments
+
+    func testBuildSpawnArgumentsIncludesModelAndAutoApprove() {
+        XCTAssertEqual(
+            ACPTransport.buildSpawnArguments(model: "grok-build", autoApprove: true),
+            ["agent", "--always-approve", "--model", "grok-build", "stdio"]
+        )
+    }
+
+    func testBuildSpawnArgumentsOmitsFlagsWhenDisabled() {
+        XCTAssertEqual(
+            ACPTransport.buildSpawnArguments(model: "", autoApprove: false),
+            ["agent", "stdio"]
+        )
+    }
+}

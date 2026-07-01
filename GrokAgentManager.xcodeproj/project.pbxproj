@@ -62,6 +62,14 @@
 		A10000000000000000000057 /* SessionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000145 /* SessionListView.swift */; };
 		A10000000000000000000058 /* SessionRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000146 /* SessionRowView.swift */; };
 		A10000000000000000000059 /* ChatMessageItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000147 /* ChatMessageItem.swift */; };
+		A1000000000000000000005B /* ACPMessageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000148 /* ACPMessageTests.swift */; };
+		A1000000000000000000005C /* ACPStreamParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000149 /* ACPStreamParserTests.swift */; };
+		A10000000000000000000084 /* ACPMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000150 /* ACPMessage.swift */; };
+		A10000000000000000000085 /* ACPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000151 /* ACPClient.swift */; };
+		A10000000000000000000086 /* ACPStreamParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000152 /* ACPStreamParser.swift */; };
+		A10000000000000000000087 /* ACPTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000153 /* ACPTransport.swift */; };
+		A10000000000000000000088 /* ACPPermissionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000154 /* ACPPermissionHandler.swift */; };
+		A10000000000000000000089 /* AgentPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000155 /* AgentPicker.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -133,6 +141,14 @@
 		A10000000000000000000145 /* SessionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionListView.swift; sourceTree = "<group>"; };
 		A10000000000000000000146 /* SessionRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRowView.swift; sourceTree = "<group>"; };
 		A10000000000000000000147 /* ChatMessageItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMessageItem.swift; sourceTree = "<group>"; };
+		A10000000000000000000148 /* ACPMessageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACPMessageTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000149 /* ACPStreamParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACPStreamParserTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000150 /* ACPMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACPMessage.swift; sourceTree = "<group>"; };
+		A10000000000000000000151 /* ACPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACPClient.swift; sourceTree = "<group>"; };
+		A10000000000000000000152 /* ACPStreamParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACPStreamParser.swift; sourceTree = "<group>"; };
+		A10000000000000000000153 /* ACPTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACPTransport.swift; sourceTree = "<group>"; };
+		A10000000000000000000154 /* ACPPermissionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACPPermissionHandler.swift; sourceTree = "<group>"; };
+		A10000000000000000000155 /* AgentPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPicker.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -192,6 +208,8 @@
 				A10000000000000000000121 /* SessionCoordinatorTests.swift */,
 				A10000000000000000000131 /* SessionStoreTests.swift */,
 				A10000000000000000000132 /* PersistenceControllerTests.swift */,
+				A10000000000000000000148 /* ACPMessageTests.swift */,
+				A10000000000000000000149 /* ACPStreamParserTests.swift */,
 			);
 			path = GrokAgentManagerTests;
 			sourceTree = "<group>";
@@ -241,6 +259,7 @@
 				A1000000000000000000012E /* StatusBanner.swift */,
 				A1000000000000000000012F /* FolderPickerField.swift */,
 				A10000000000000000000130 /* MarkdownText.swift */,
+				A10000000000000000000155 /* AgentPicker.swift */,
 			);
 			path = Components;
 			sourceTree = "<group>";
@@ -341,8 +360,21 @@
 				A10000000000000000000075 /* Grok */,
 				A10000000000000000000077 /* Session */,
 				A10000000000000000000078 /* Headless */,
+				A1000000000000000000007D /* ACP */,
 			);
 			path = Services;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000007D /* ACP */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000150 /* ACPMessage.swift */,
+				A10000000000000000000151 /* ACPClient.swift */,
+				A10000000000000000000152 /* ACPStreamParser.swift */,
+				A10000000000000000000153 /* ACPTransport.swift */,
+				A10000000000000000000154 /* ACPPermissionHandler.swift */,
+			);
+			path = ACP;
 			sourceTree = "<group>";
 		};
 		A10000000000000000000077 /* Session */ = {
@@ -533,6 +565,12 @@
 				A10000000000000000000057 /* SessionListView.swift in Sources */,
 				A10000000000000000000058 /* SessionRowView.swift in Sources */,
 				A10000000000000000000059 /* ChatMessageItem.swift in Sources */,
+				A10000000000000000000084 /* ACPMessage.swift in Sources */,
+				A10000000000000000000085 /* ACPClient.swift in Sources */,
+				A10000000000000000000086 /* ACPStreamParser.swift in Sources */,
+				A10000000000000000000087 /* ACPTransport.swift in Sources */,
+				A10000000000000000000088 /* ACPPermissionHandler.swift in Sources */,
+				A10000000000000000000089 /* AgentPicker.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -553,6 +591,8 @@
 				A1000000000000000000001E /* SessionCoordinatorTests.swift in Sources */,
 				A1000000000000000000004E /* SessionStoreTests.swift in Sources */,
 				A1000000000000000000004F /* PersistenceControllerTests.swift in Sources */,
+				A1000000000000000000005B /* ACPMessageTests.swift in Sources */,
+				A1000000000000000000005C /* ACPStreamParserTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

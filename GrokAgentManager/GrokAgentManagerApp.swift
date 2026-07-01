@@ -14,12 +14,7 @@ struct GrokAgentManagerApp: App {
         let store = SessionStore(modelContext: container.mainContext)
         _sessionStore = State(initialValue: store)
         _sessionDependencies = State(
-            initialValue: SessionDependencies.make(
-                grokFound: false,
-                grokURL: nil,
-                settings: .defaults,
-                sessionStore: store
-            )
+            initialValue: SessionDependencies.makeUnavailable(sessionStore: store)
         )
     }
 
@@ -49,12 +44,7 @@ struct GrokAgentManagerApp: App {
             appState.grokFound = false
             appState.resolvedGrokPath = nil
             appState.grokVersion = nil
-            sessionDependencies = SessionDependencies.make(
-                grokFound: false,
-                grokURL: nil,
-                settings: settingsStore.settings,
-                sessionStore: sessionStore
-            )
+            sessionDependencies = SessionDependencies.makeUnavailable(sessionStore: sessionStore)
             return
         }
 
@@ -63,7 +53,7 @@ struct GrokAgentManagerApp: App {
             appState.resolvedGrokPath = resolvedURL
             appState.grokFound = true
             appState.grokVersion = version
-            sessionDependencies = SessionDependencies.make(
+            sessionDependencies = await SessionDependencies.make(
                 grokFound: true,
                 grokURL: resolvedURL,
                 settings: settingsStore.settings,
@@ -74,12 +64,7 @@ struct GrokAgentManagerApp: App {
             appState.grokFound = false
             appState.resolvedGrokPath = nil
             appState.grokVersion = nil
-            sessionDependencies = SessionDependencies.make(
-                grokFound: false,
-                grokURL: nil,
-                settings: settingsStore.settings,
-                sessionStore: sessionStore
-            )
+            sessionDependencies = SessionDependencies.makeUnavailable(sessionStore: sessionStore)
         }
     }
 
@@ -122,21 +107,30 @@ private struct SessionDependencies {
     let chatViewModel: ChatViewModel
     let sessionCoordinator: SessionCoordinator
 
+    static func makeUnavailable(sessionStore: SessionStore) -> SessionDependencies {
+        let chatViewModel = ChatViewModel(grokAvailable: false, cwd: nil)
+        let sessionCoordinator = SessionCoordinator(
+            chatViewModel: chatViewModel,
+            sessionStore: sessionStore,
+            transport: UnavailableTransport()
+        )
+        return SessionDependencies(
+            chatViewModel: chatViewModel,
+            sessionCoordinator: sessionCoordinator
+        )
+    }
+
     static func make(
         grokFound: Bool,
         grokURL: URL?,
         settings: AppSettings,
         sessionStore: SessionStore
-    ) -> SessionDependencies {
+    ) async -> SessionDependencies {
         let chatViewModel = ChatViewModel(grokAvailable: grokFound, cwd: nil)
 
         let transport: SessionTransport
         if let grokURL {
-            transport = HeadlessTransport(
-                grokURL: grokURL,
-                autoApprove: settings.autoApprove,
-                debugLogging: settings.debugLogging
-            )
+            transport = await SessionCoordinator.makeTransport(grokURL: grokURL, settings: settings)
         } else {
             transport = UnavailableTransport()
         }

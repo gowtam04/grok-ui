@@ -223,3 +223,38 @@ final class SessionCoordinator {
         try? sessionStore.save()
     }
 }
+
+extension SessionCoordinator {
+    /// Prefers ACP stdio when enabled; falls back to headless streaming-json on init failure.
+    static func makeTransport(grokURL: URL, settings: AppSettings) async -> SessionTransport {
+        guard settings.useACP else {
+            return HeadlessTransport(
+                grokURL: grokURL,
+                autoApprove: settings.autoApprove,
+                debugLogging: settings.debugLogging
+            )
+        }
+
+        let acpTransport = ACPTransport(
+            grokURL: grokURL,
+            model: settings.defaultModel,
+            autoApprove: settings.autoApprove,
+            debugLogging: settings.debugLogging
+        )
+
+        do {
+            try await acpTransport.connect()
+            return acpTransport
+        } catch {
+            acpTransport.shutdown()
+            if settings.debugLogging {
+                print("[SessionCoordinator] ACP init failed, falling back to headless: \(error)")
+            }
+            return HeadlessTransport(
+                grokURL: grokURL,
+                autoApprove: settings.autoApprove,
+                debugLogging: settings.debugLogging
+            )
+        }
+    }
+}
