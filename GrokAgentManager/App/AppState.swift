@@ -1,0 +1,21 @@
+import Foundation
+import Observation
+
+enum SidebarItem: String, CaseIterable, Equatable, Hashable {
+    case sessions, agents, settings
+}
+
+enum AuthState: Equatable {
+    case unknown
+    case checking
+    case authenticated(grokVersion: String)
+    case notAuthenticated
+    case error(String)
+}
+
+@Observable
+final class AppState {
+    var selectedSidebarItem: SidebarItem = .sessions
+    var authState: AuthState = .unknown
+    var showOnboarding: Bool = false
+}
