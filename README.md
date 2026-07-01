@@ -37,6 +37,15 @@ Native macOS app (Swift + SwiftUI) that wraps the [Grok Build CLI](https://x.ai/
    xcodebuild -project GrokAgentManager.xcodeproj -scheme GrokAgentManager -destination 'platform=macOS' test
    ```
 
+## Regenerating the Xcode project
+
+The project is generated from `project.yml` via [XcodeGen](https://github.com/yonaskolb/XcodeGen). After adding or removing source files:
+
+```bash
+brew install xcodegen   # if needed
+xcodegen generate
+```
+
 ## Notes
 
 - The app is **non-sandboxed** so it can spawn `grok` child processes and read/write `~/.grok/`.
