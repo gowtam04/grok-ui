@@ -63,7 +63,7 @@ final class ChatViewModel {
         case .messageChunk(let chunk):
             appendToCurrentAssistantMessage(chunk)
 
-        case .thoughtChunk, .sessionId:
+        case .thoughtChunk, .sessionId, .toolCall, .toolCallUpdate, .plan:
             break
 
         case .turnComplete:
@@ -77,9 +77,6 @@ final class ChatViewModel {
             case .malformedJSON:
                 errorBanner = .error(Self.connectionErrorMessage)
             }
-
-        case .toolCall, .toolCallUpdate, .plan:
-            break
         }
     }
 

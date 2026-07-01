@@ -10,7 +10,7 @@ enum PermissionOutcome: Equatable {
     case denied
 }
 
-/// Phase 5 stub: approve-all passthrough. Full permission RPC handling arrives in Phase 6.
+/// Phase 6 stub: approve-all passthrough when auto-approve is on. Full permission RPC handling arrives in Phase 10.
 struct ACPPermissionHandler {
     let autoApprove: Bool
 

@@ -156,29 +156,75 @@ final class ACPStreamParserTests: XCTestCase {
             sessionId: "sess-1",
             update: SessionUpdatePayload(
                 sessionUpdate: "tool_call",
-                text: nil,
                 tool: "read_file",
-                title: nil,
-                status: nil,
-                toolCallId: nil,
-                result: nil
+                title: "Reading file",
+                status: "pending",
+                toolCallId: "tc-1",
+                arguments: "path: README.md"
             )
         )
         let plan = SessionUpdateNotification(
             sessionId: "sess-1",
             update: SessionUpdatePayload(
                 sessionUpdate: "plan",
-                text: nil,
-                tool: nil,
-                title: nil,
-                status: nil,
-                toolCallId: nil,
-                result: nil
+                items: [
+                    ACPPlanItem(content: "Inspect repo", text: nil, status: "pending"),
+                    ACPPlanItem(content: "Write tests", text: nil, status: "in_progress"),
+                ]
             )
         )
 
-        XCTAssertEqual(ACPStreamParser.streamEvents(from: toolCall), [.toolCall])
-        XCTAssertEqual(ACPStreamParser.streamEvents(from: plan), [.plan])
+        XCTAssertEqual(
+            ACPStreamParser.streamEvents(from: toolCall),
+            [
+                .toolCall(
+                    ToolCallPayload(
+                        grokToolCallId: "tc-1",
+                        toolName: "read_file",
+                        title: "Reading file",
+                        status: .pending,
+                        inputSummary: "path: README.md",
+                        isSubagent: false
+                    )
+                ),
+            ]
+        )
+
+        XCTAssertEqual(
+            ACPStreamParser.streamEvents(from: plan),
+            [
+                .plan([
+                    PlanPayload(content: "Inspect repo", status: .pending),
+                    PlanPayload(content: "Write tests", status: .in_progress),
+                ]),
+            ]
+        )
+    }
+
+    func testStreamEventsMapsToolCallUpdate() {
+        let update = SessionUpdateNotification(
+            sessionId: "sess-1",
+            update: SessionUpdatePayload(
+                sessionUpdate: "tool_call_update",
+                status: "completed",
+                toolCallId: "tc-abc",
+                result: "Read 42 lines from README.md"
+            )
+        )
+
+        XCTAssertEqual(
+            ACPStreamParser.streamEvents(from: update),
+            [
+                .toolCallUpdate(
+                    ToolCallUpdatePayload(
+                        grokToolCallId: "tc-abc",
+                        status: .completed,
+                        outputSummary: "Read 42 lines from README.md",
+                        title: nil
+                    )
+                ),
+            ]
+        )
     }
 
     // MARK: - Spawn arguments

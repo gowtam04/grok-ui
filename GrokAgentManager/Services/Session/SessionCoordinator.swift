@@ -8,6 +8,8 @@ final class SessionCoordinator {
     var cwd: URL?
     var selectedAgentName: String?
     var liveThought = ""
+    var liveToolEvents: [ToolCallEvent] = []
+    var livePlan: [PlanEntry] = []
 
     private let chatViewModel: ChatViewModel
     private let sessionStore: SessionStore
@@ -15,6 +17,7 @@ final class SessionCoordinator {
     private let debugLogging: Bool
     private nonisolated(unsafe) var eventTask: Task<Void, Never>?
     private var streamingAssistantMessage: ChatMessage?
+    private var currentTurnIndex = 0
 
     init(
         chatViewModel: ChatViewModel,
@@ -51,6 +54,7 @@ final class SessionCoordinator {
         chatViewModel.loadMessages(from: resolvedSession.sortedMessages)
         liveThought = ""
         streamingAssistantMessage = nil
+        reloadLiveActivity(from: resolvedSession)
 
         try await transport.connect()
 
@@ -85,6 +89,9 @@ final class SessionCoordinator {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
         let userMessage = try sessionStore.appendMessage(to: session, role: .user, content: trimmed)
+        currentTurnIndex = userMessage.turnIndex
+        resetLiveTurnActivity()
+
         let assistantMessage = try sessionStore.appendMessage(
             to: session,
             role: .assistant,
@@ -136,6 +143,15 @@ final class SessionCoordinator {
                 try? sessionStore.save()
             }
 
+        case .toolCall(let payload):
+            handleToolCall(payload)
+
+        case .toolCallUpdate(let payload):
+            handleToolCallUpdate(payload)
+
+        case .plan(let items):
+            handlePlan(items)
+
         case .turnComplete:
             if let assistantMessage = streamingAssistantMessage {
                 assistantMessage.isStreaming = false
@@ -161,6 +177,49 @@ final class SessionCoordinator {
         default:
             chatViewModel.receiveStreamEvent(event)
         }
+    }
+
+    private func handleToolCall(_ payload: ToolCallPayload) {
+        guard let session = activeSession else { return }
+
+        let event = sessionStore.insertToolCall(
+            to: session,
+            payload: payload,
+            turnIndex: currentTurnIndex
+        )
+        liveToolEvents.append(event)
+        try? sessionStore.save()
+        chatViewModel.receiveStreamEvent(.toolCall(payload))
+    }
+
+    private func handleToolCallUpdate(_ payload: ToolCallUpdatePayload) {
+        guard let session = activeSession else { return }
+
+        guard let event = sessionStore.applyToolCallUpdate(to: session, payload: payload) else {
+            return
+        }
+
+        if let index = liveToolEvents.firstIndex(where: { $0.id == event.id }) {
+            liveToolEvents[index] = event
+        } else {
+            liveToolEvents.append(event)
+        }
+
+        try? sessionStore.save()
+        chatViewModel.receiveStreamEvent(.toolCallUpdate(payload))
+    }
+
+    private func handlePlan(_ items: [PlanPayload]) {
+        guard let session = activeSession else { return }
+
+        let entries = sessionStore.replacePlanEntries(
+            for: session,
+            turnIndex: currentTurnIndex,
+            items: items
+        )
+        livePlan = entries.sorted { $0.sortOrder < $1.sortOrder }
+        try? sessionStore.save()
+        chatViewModel.receiveStreamEvent(.plan(items))
     }
 
     private func finishStreamingWithError(message: String) {
@@ -198,6 +257,26 @@ final class SessionCoordinator {
         }
 
         return didChange
+    }
+
+    private func resetLiveTurnActivity() {
+        liveThought = ""
+        livePlan = []
+    }
+
+    private func reloadLiveActivity(from session: ChatSession) {
+        currentTurnIndex = session.sortedMessages.last(where: { $0.role == .user })?.turnIndex ?? 0
+        liveToolEvents = session.toolEvents.sorted { lhs, rhs in
+            if lhs.startedAt != rhs.startedAt {
+                return lhs.startedAt < rhs.startedAt
+            }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+
+        let latestPlanTurn = session.planEntries.map(\.turnIndex).max()
+        livePlan = session.planEntries
+            .filter { $0.turnIndex == latestPlanTurn }
+            .sorted { $0.sortOrder < $1.sortOrder }
     }
 
     private func autoTitleIfNeeded(session: ChatSession, userText: String) {

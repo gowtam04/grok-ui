@@ -44,20 +44,77 @@ struct ACPStreamParser {
     }
 
     static func streamEvents(from notification: SessionUpdateNotification) -> [StreamEvent] {
-        switch notification.update.sessionUpdate {
+        let update = notification.update
+
+        switch update.sessionUpdate {
         case "agent_message_chunk":
-            return [.messageChunk(notification.update.text ?? "")]
+            return [.messageChunk(update.text ?? "")]
         case "agent_thought_chunk":
-            return [.thoughtChunk(notification.update.text ?? "")]
+            return [.thoughtChunk(update.text ?? "")]
         case "tool_call":
-            return [.toolCall]
+            return [.toolCall(toolCallPayload(from: update))]
         case "tool_call_update":
-            return [.toolCallUpdate]
+            return [.toolCallUpdate(toolCallUpdatePayload(from: update))]
         case "plan":
-            return [.plan]
+            return [.plan(planPayloads(from: update))]
         default:
             return []
         }
+    }
+
+    // MARK: - Payload mapping
+
+    private static func toolCallPayload(from update: SessionUpdatePayload) -> ToolCallPayload {
+        ToolCallPayload(
+            grokToolCallId: update.toolCallId,
+            toolName: update.tool ?? "tool",
+            title: update.title,
+            status: ACPStatusMapper.toolCallStatus(from: update.status),
+            inputSummary: update.arguments,
+            isSubagent: update.isSubagent ?? false
+        )
+    }
+
+    private static func toolCallUpdatePayload(from update: SessionUpdatePayload) -> ToolCallUpdatePayload {
+        ToolCallUpdatePayload(
+            grokToolCallId: update.toolCallId,
+            status: update.status.map { ACPStatusMapper.toolCallStatus(from: $0) },
+            outputSummary: update.result,
+            title: update.title
+        )
+    }
+
+    private static func planPayloads(from update: SessionUpdatePayload) -> [PlanPayload] {
+        if let items = update.items, !items.isEmpty {
+            return items.enumerated().compactMap { index, item in
+                let content = item.resolvedContent
+                guard !content.isEmpty else { return nil }
+                return PlanPayload(
+                    content: content,
+                    status: ACPStatusMapper.planItemStatus(from: item.status)
+                )
+            }
+        }
+
+        if let text = update.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !text.isEmpty,
+           let data = text.data(using: .utf8),
+           let decodedItems = try? JSONDecoder().decode([ACPPlanItem].self, from: data) {
+            return decodedItems.enumerated().compactMap { _, item in
+                let content = item.resolvedContent
+                guard !content.isEmpty else { return nil }
+                return PlanPayload(
+                    content: content,
+                    status: ACPStatusMapper.planItemStatus(from: item.status)
+                )
+            }
+        }
+
+        if let text = update.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            return [PlanPayload(content: text, status: .pending)]
+        }
+
+        return []
     }
 
     // MARK: - Private

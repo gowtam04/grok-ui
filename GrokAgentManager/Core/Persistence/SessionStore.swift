@@ -67,6 +67,97 @@ final class SessionStore {
         return message
     }
 
+    func insertToolCall(
+        to session: ChatSession,
+        payload: ToolCallPayload,
+        turnIndex: Int
+    ) -> ToolCallEvent {
+        let event = ToolCallEvent(
+            session: session,
+            toolName: payload.toolName,
+            status: payload.status,
+            turnIndex: turnIndex,
+            grokToolCallId: payload.grokToolCallId,
+            title: payload.title,
+            inputSummary: payload.inputSummary,
+            isSubagent: payload.isSubagent
+        )
+        session.toolEvents.append(event)
+        session.touchUpdatedAt()
+        return event
+    }
+
+    func applyToolCallUpdate(
+        to session: ChatSession,
+        payload: ToolCallUpdatePayload
+    ) -> ToolCallEvent? {
+        let event = resolveToolCallEvent(in: session, payload: payload)
+        guard let event else { return nil }
+
+        if let status = payload.status {
+            event.status = status
+            if status == .completed || status == .error {
+                event.completedAt = Date()
+            }
+        }
+
+        if let title = payload.title {
+            event.title = title
+        }
+
+        if let outputSummary = payload.outputSummary {
+            event.outputSummary = truncateSummary(outputSummary)
+        }
+
+        session.touchUpdatedAt()
+        return event
+    }
+
+    func replacePlanEntries(
+        for session: ChatSession,
+        turnIndex: Int,
+        items: [PlanPayload]
+    ) -> [PlanEntry] {
+        let staleEntries = session.planEntries.filter { $0.turnIndex == turnIndex }
+        for entry in staleEntries {
+            session.planEntries.removeAll { $0.id == entry.id }
+            modelContext.delete(entry)
+        }
+
+        let entries = items.enumerated().map { index, item in
+            PlanEntry(
+                session: session,
+                content: item.content,
+                status: item.status,
+                sortOrder: index,
+                turnIndex: turnIndex
+            )
+        }
+
+        session.planEntries.append(contentsOf: entries)
+        session.touchUpdatedAt()
+        return entries
+    }
+
+    private func resolveToolCallEvent(
+        in session: ChatSession,
+        payload: ToolCallUpdatePayload
+    ) -> ToolCallEvent? {
+        if let grokToolCallId = payload.grokToolCallId {
+            return session.toolEvents.last { $0.grokToolCallId == grokToolCallId }
+        }
+
+        return session.toolEvents.last {
+            $0.status == .pending || $0.status == .running
+        }
+    }
+
+    private func truncateSummary(_ value: String, limit: Int = 480) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > limit else { return trimmed }
+        return String(trimmed.prefix(limit)) + "…"
+    }
+
     private func nextTurnIndex(for session: ChatSession, role: MessageRole) -> Int {
         let sortedMessages = session.sortedMessages
 
