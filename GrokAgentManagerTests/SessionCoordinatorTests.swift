@@ -1,3 +1,4 @@
+import SwiftData
 import XCTest
 @testable import GrokAgentManager
 
@@ -13,14 +14,26 @@ final class SessionCoordinatorTests: XCTestCase {
         MockHeadlessTransport()
     }
 
+    private func makeSessionStore() -> SessionStore {
+        let container = PersistenceController.inMemory
+        let context = ModelContext(container)
+        return SessionStore(modelContext: context)
+    }
+
     private func makeCoordinator(
         transport: MockHeadlessTransport? = nil,
-        grokAvailable: Bool = true
-    ) -> (SessionCoordinator, ChatViewModel, MockHeadlessTransport) {
+        grokAvailable: Bool = true,
+        sessionStore: SessionStore? = nil
+    ) -> (SessionCoordinator, ChatViewModel, MockHeadlessTransport, SessionStore) {
         let transport = transport ?? makeMockTransport()
+        let store = sessionStore ?? makeSessionStore()
         let chatViewModel = ChatViewModel(grokAvailable: grokAvailable, cwd: nil)
-        let coordinator = SessionCoordinator(chatViewModel: chatViewModel, transport: transport)
-        return (coordinator, chatViewModel, transport)
+        let coordinator = SessionCoordinator(
+            chatViewModel: chatViewModel,
+            sessionStore: store,
+            transport: transport
+        )
+        return (coordinator, chatViewModel, transport, store)
     }
 
     private func waitUntil(
@@ -41,7 +54,7 @@ final class SessionCoordinatorTests: XCTestCase {
     // MARK: - createNewSession
 
     func testCreateNewSessionSetsCwdOnCoordinatorAndViewModel() async throws {
-        let (coordinator, chatViewModel, transport) = makeCoordinator()
+        let (coordinator, chatViewModel, transport, _) = makeCoordinator()
 
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
 
@@ -55,7 +68,7 @@ final class SessionCoordinatorTests: XCTestCase {
     }
 
     func testCreateNewSessionPassesAgentNameToTransport() async throws {
-        let (coordinator, _, transport) = makeCoordinator()
+        let (coordinator, _, transport, _) = makeCoordinator()
 
         try await coordinator.createNewSession(cwd: defaultCWD, agent: "my-agent", model: defaultModel)
 
@@ -67,7 +80,7 @@ final class SessionCoordinatorTests: XCTestCase {
     // MARK: - sendMessage
 
     func testSendMessageRoutesPromptThroughTransport() async throws {
-        let (coordinator, chatViewModel, transport) = makeCoordinator()
+        let (coordinator, chatViewModel, transport, _) = makeCoordinator()
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
 
         chatViewModel.inputText = "Explain SessionCoordinator"
@@ -82,7 +95,7 @@ final class SessionCoordinatorTests: XCTestCase {
     }
 
     func testSendMessageRequiresCwd() async {
-        let (coordinator, _, transport) = makeCoordinator()
+        let (coordinator, _, transport, _) = makeCoordinator()
 
         do {
             try await coordinator.sendMessage("No session yet")
@@ -99,7 +112,7 @@ final class SessionCoordinatorTests: XCTestCase {
     // MARK: - event routing
 
     func testMessageChunkFromTransportUpdatesChatViewModel() async throws {
-        let (coordinator, chatViewModel, transport) = makeCoordinator()
+        let (coordinator, chatViewModel, transport, _) = makeCoordinator()
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
         try await coordinator.sendMessage("Hi")
 
@@ -115,7 +128,7 @@ final class SessionCoordinatorTests: XCTestCase {
     }
 
     func testThoughtChunkFromTransportUpdatesLiveThought() async throws {
-        let (coordinator, _, transport) = makeCoordinator()
+        let (coordinator, _, transport, _) = makeCoordinator()
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
         try await coordinator.sendMessage("Think about this")
 
@@ -128,7 +141,7 @@ final class SessionCoordinatorTests: XCTestCase {
     }
 
     func testTurnCompleteFromTransportClearsStreamingState() async throws {
-        let (coordinator, chatViewModel, transport) = makeCoordinator()
+        let (coordinator, chatViewModel, transport, _) = makeCoordinator()
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
         try await coordinator.sendMessage("Done?")
 
@@ -144,7 +157,7 @@ final class SessionCoordinatorTests: XCTestCase {
     }
 
     func testTransportErrorSurfacesInChatViewModelBanner() async throws {
-        let (coordinator, chatViewModel, transport) = makeCoordinator()
+        let (coordinator, chatViewModel, transport, _) = makeCoordinator()
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
         try await coordinator.sendMessage("Trigger error")
 
@@ -158,7 +171,7 @@ final class SessionCoordinatorTests: XCTestCase {
     }
 
     func testTransportMalformedJSONErrorSurfacesInChatViewModelBanner() async throws {
-        let (coordinator, chatViewModel, transport) = makeCoordinator()
+        let (coordinator, chatViewModel, transport, _) = makeCoordinator()
         try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
         try await coordinator.sendMessage("Trigger malformed JSON")
 
@@ -220,6 +233,10 @@ private final class MockHeadlessTransport: SessionTransport {
     }
 
     func disconnect() {
+        disconnectCalled = true
+    }
+
+    func shutdown() {
         disconnectCalled = true
         continuation?.finish()
     }

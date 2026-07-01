@@ -2,6 +2,9 @@ import SwiftUI
 
 struct SidebarView: View {
     @Environment(AppState.self) private var appState
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(SessionCoordinator.self) private var sessionCoordinator
+    @Environment(ChatViewModel.self) private var chatViewModel
 
     var body: some View {
         @Bindable var appState = appState
@@ -9,20 +12,7 @@ struct SidebarView: View {
         VStack(spacing: 0) {
             List {
                 Section {
-                    Text("No sessions yet")
-                        .font(AppTypography.callout())
-                        .foregroundStyle(AppColors.secondaryText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 4)
-                        .listRowBackground(
-                            appState.selectedSidebarItem == .sessions
-                                ? AppColors.sidebarSelection
-                                : Color.clear
-                        )
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            appState.selectedSidebarItem = .sessions
-                        }
+                    SessionListView()
                 } header: {
                     Text("Sessions")
                         .font(AppTypography.caption())
@@ -45,7 +35,7 @@ struct SidebarView: View {
                 .overlay(AppColors.separator)
 
             Button {
-                // Phase 4: create new session via SessionCoordinator
+                Task { await createNewSession() }
             } label: {
                 Label("New Session", systemImage: "plus")
                     .font(AppTypography.callout())
@@ -55,6 +45,7 @@ struct SidebarView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .foregroundStyle(AppColors.accent)
+            .disabled(!appState.grokFound)
         }
         .background(AppColors.sidebarBackground)
         .navigationTitle("Grok Agent Manager")
@@ -81,6 +72,34 @@ struct SidebarView: View {
         .buttonStyle(.plain)
         .foregroundStyle(isSelected ? Color.primary : AppColors.secondaryText)
         .padding(.horizontal, 8)
+    }
+
+    private func createNewSession() async {
+        guard appState.grokFound else { return }
+
+        let cwdPath = settingsStore.settings.defaultCwd
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: cwdPath, isDirectory: &isDirectory),
+              isDirectory.boolValue else {
+            chatViewModel.showError(
+                from: SessionCoordinatorError.invalidDefaultWorkingDirectory(path: cwdPath)
+            )
+            return
+        }
+
+        let cwdURL = URL(fileURLWithPath: cwdPath, isDirectory: true)
+
+        do {
+            try await sessionCoordinator.createNewSession(
+                cwd: cwdURL,
+                agent: nil,
+                model: settingsStore.settings.defaultModel
+            )
+            appState.selectedSidebarItem = .sessions
+            appState.selectedSessionID = sessionCoordinator.activeSession?.id
+        } catch {
+            chatViewModel.showError(from: error)
+        }
     }
 }
 

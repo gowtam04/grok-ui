@@ -59,6 +59,9 @@ final class HeadlessTransport: SessionTransport {
                     agentName: storedAgentName,
                     model: storedModel
                 ) {
+                    if case .sessionId(let sessionId) = event {
+                        grokSessionId = sessionId
+                    }
                     continuation?.yield(event)
                 }
             } catch let error as GrokProcessRunnerError {
@@ -70,6 +73,14 @@ final class HeadlessTransport: SessionTransport {
     }
 
     func disconnect() {
+        promptTask?.cancel()
+        promptTask = nil
+        grokSessionId = nil
+        storedCWD = nil
+        storedAgentName = nil
+    }
+
+    func shutdown() {
         promptTask?.cancel()
         promptTask = nil
         eventContinuation?.finish()

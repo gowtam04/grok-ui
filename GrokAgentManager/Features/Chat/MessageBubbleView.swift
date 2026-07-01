@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MessageBubbleView: View {
-    let message: ChatMessage
+    let message: ChatMessageItem
 
     var body: some View {
         switch message.role {

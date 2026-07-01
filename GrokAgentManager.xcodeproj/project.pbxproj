@@ -52,6 +52,16 @@
 		A1000000000000000000004B /* StatusBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000012E /* StatusBanner.swift */; };
 		A1000000000000000000004C /* FolderPickerField.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000012F /* FolderPickerField.swift */; };
 		A1000000000000000000004D /* MarkdownText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000130 /* MarkdownText.swift */; };
+		A1000000000000000000004E /* SessionStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000131 /* SessionStoreTests.swift */; };
+		A1000000000000000000004F /* PersistenceControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000132 /* PersistenceControllerTests.swift */; };
+		A1000000000000000000005A /* ChatSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000140 /* ChatSession.swift */; };
+		A10000000000000000000053 /* ToolCallEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000141 /* ToolCallEvent.swift */; };
+		A10000000000000000000054 /* PlanEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000142 /* PlanEntry.swift */; };
+		A10000000000000000000055 /* PersistenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000143 /* PersistenceController.swift */; };
+		A10000000000000000000056 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000144 /* SessionStore.swift */; };
+		A10000000000000000000057 /* SessionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000145 /* SessionListView.swift */; };
+		A10000000000000000000058 /* SessionRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000146 /* SessionRowView.swift */; };
+		A10000000000000000000059 /* ChatMessageItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000147 /* ChatMessageItem.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -113,6 +123,16 @@
 		A1000000000000000000012E /* StatusBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBanner.swift; sourceTree = "<group>"; };
 		A1000000000000000000012F /* FolderPickerField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderPickerField.swift; sourceTree = "<group>"; };
 		A10000000000000000000130 /* MarkdownText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownText.swift; sourceTree = "<group>"; };
+		A10000000000000000000131 /* SessionStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStoreTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000132 /* PersistenceControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceControllerTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000140 /* ChatSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSession.swift; sourceTree = "<group>"; };
+		A10000000000000000000141 /* ToolCallEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallEvent.swift; sourceTree = "<group>"; };
+		A10000000000000000000142 /* PlanEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanEntry.swift; sourceTree = "<group>"; };
+		A10000000000000000000143 /* PersistenceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceController.swift; sourceTree = "<group>"; };
+		A10000000000000000000144 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
+		A10000000000000000000145 /* SessionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionListView.swift; sourceTree = "<group>"; };
+		A10000000000000000000146 /* SessionRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRowView.swift; sourceTree = "<group>"; };
+		A10000000000000000000147 /* ChatMessageItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMessageItem.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -170,6 +190,8 @@
 				A1000000000000000000011F /* StreamingJSONParserTests.swift */,
 				A10000000000000000000120 /* ChatViewModelTests.swift */,
 				A10000000000000000000121 /* SessionCoordinatorTests.swift */,
+				A10000000000000000000131 /* SessionStoreTests.swift */,
+				A10000000000000000000132 /* PersistenceControllerTests.swift */,
 			);
 			path = GrokAgentManagerTests;
 			sourceTree = "<group>";
@@ -195,6 +217,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000068 /* Chat */,
+				A10000000000000000000079 /* Sessions */,
 				A10000000000000000000069 /* Agents */,
 				A1000000000000000000006A /* Settings */,
 			);
@@ -236,11 +259,21 @@
 			children = (
 				A10000000000000000000109 /* ChatView.swift */,
 				A1000000000000000000012A /* ChatViewModel.swift */,
+				A10000000000000000000147 /* ChatMessageItem.swift */,
 				A1000000000000000000012B /* MessageListView.swift */,
 				A1000000000000000000012C /* MessageBubbleView.swift */,
 				A1000000000000000000012D /* ChatInputView.swift */,
 			);
 			path = Chat;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000079 /* Sessions */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000145 /* SessionListView.swift */,
+				A10000000000000000000146 /* SessionRowView.swift */,
+			);
+			path = Sessions;
 			sourceTree = "<group>";
 		};
 		A10000000000000000000069 /* Agents */ = {
@@ -265,9 +298,19 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000076 /* Models */,
+				A1000000000000000000007A /* Persistence */,
 				A1000000000000000000006F /* Settings */,
 			);
 			path = Core;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000007A /* Persistence */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000143 /* PersistenceController.swift */,
+				A10000000000000000000144 /* SessionStore.swift */,
+			);
+			path = Persistence;
 			sourceTree = "<group>";
 		};
 		A10000000000000000000076 /* Models */ = {
@@ -275,7 +318,10 @@
 			children = (
 				A10000000000000000000122 /* StreamEvent.swift */,
 				A10000000000000000000123 /* Enums.swift */,
+				A10000000000000000000140 /* ChatSession.swift */,
 				A10000000000000000000124 /* ChatMessage.swift */,
+				A10000000000000000000141 /* ToolCallEvent.swift */,
+				A10000000000000000000142 /* PlanEntry.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -479,6 +525,14 @@
 				A1000000000000000000004B /* StatusBanner.swift in Sources */,
 				A1000000000000000000004C /* FolderPickerField.swift in Sources */,
 				A1000000000000000000004D /* MarkdownText.swift in Sources */,
+				A1000000000000000000005A /* ChatSession.swift in Sources */,
+				A10000000000000000000053 /* ToolCallEvent.swift in Sources */,
+				A10000000000000000000054 /* PlanEntry.swift in Sources */,
+				A10000000000000000000055 /* PersistenceController.swift in Sources */,
+				A10000000000000000000056 /* SessionStore.swift in Sources */,
+				A10000000000000000000057 /* SessionListView.swift in Sources */,
+				A10000000000000000000058 /* SessionRowView.swift in Sources */,
+				A10000000000000000000059 /* ChatMessageItem.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -497,6 +551,8 @@
 				A1000000000000000000001C /* StreamingJSONParserTests.swift in Sources */,
 				A1000000000000000000001D /* ChatViewModelTests.swift in Sources */,
 				A1000000000000000000001E /* SessionCoordinatorTests.swift in Sources */,
+				A1000000000000000000004E /* SessionStoreTests.swift in Sources */,
+				A1000000000000000000004F /* PersistenceControllerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

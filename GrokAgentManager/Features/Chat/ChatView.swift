@@ -155,6 +155,7 @@ struct ChatView: View {
                 agent: nil,
                 model: settingsStore.settings.defaultModel
             )
+            appState.selectedSessionID = sessionCoordinator.activeSession?.id
         } catch {
             chatViewModel.showError(from: error)
         }

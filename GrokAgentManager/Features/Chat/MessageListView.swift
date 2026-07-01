@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MessageListView: View {
-    let messages: [ChatMessage]
+    let messages: [ChatMessageItem]
     var isStreaming: Bool = false
 
     private let bottomAnchorID = "message-list-bottom"

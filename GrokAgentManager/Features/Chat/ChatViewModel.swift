@@ -7,7 +7,7 @@ final class ChatViewModel {
     static let connectionErrorMessage = "Connection error"
 
     var inputText = ""
-    var messages: [ChatMessage] = []
+    var messages: [ChatMessageItem] = []
     var isStreaming = false
     var cwd: URL?
 
@@ -33,20 +33,24 @@ final class ChatViewModel {
         return errorBanner
     }
 
+    func loadMessages(from persisted: [ChatMessage]) {
+        messages = persisted.map(ChatMessageItem.init(from:))
+        isStreaming = persisted.contains { $0.isStreaming }
+        errorBanner = nil
+    }
+
     func send() async {
         guard canSend else { return }
 
         let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         inputText = ""
 
-        messages.append(ChatMessage(
-            id: UUID(),
+        messages.append(ChatMessageItem(
             role: .user,
             content: trimmed,
             isStreaming: false
         ))
-        messages.append(ChatMessage(
-            id: UUID(),
+        messages.append(ChatMessageItem(
             role: .assistant,
             content: "",
             isStreaming: true
@@ -59,7 +63,7 @@ final class ChatViewModel {
         case .messageChunk(let chunk):
             appendToCurrentAssistantMessage(chunk)
 
-        case .thoughtChunk:
+        case .thoughtChunk, .sessionId:
             break
 
         case .turnComplete:
@@ -123,6 +127,8 @@ final class ChatViewModel {
             switch coordinatorError {
             case .noActiveSession:
                 return "Select a project folder before sending a message."
+            case .invalidDefaultWorkingDirectory(let path):
+                return "Default project folder does not exist or is not a directory: \(path). Update it in Settings."
             }
         }
 

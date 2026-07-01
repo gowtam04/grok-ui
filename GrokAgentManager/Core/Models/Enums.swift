@@ -1,9 +1,32 @@
 import Foundation
 
-enum MessageRole: Equatable {
+enum MessageRole: String, Codable, Equatable {
     case user
     case assistant
     case system
+}
+
+enum SessionRuntimeState: String, Codable, Equatable {
+    case draft
+    case active
+    case streaming
+    case idle
+    case error
+    case archived
+}
+
+enum ToolCallStatus: String, Codable, Equatable {
+    case pending
+    case running
+    case completed
+    case error
+}
+
+enum PlanItemStatus: String, Codable, Equatable {
+    case pending
+    case in_progress
+    case completed
+    case cancelled
 }
 
 enum GrokIntegrationError: Equatable {
@@ -13,6 +36,7 @@ enum GrokIntegrationError: Equatable {
 
 enum SessionCoordinatorError: Equatable, Error {
     case noActiveSession
+    case invalidDefaultWorkingDirectory(path: String)
 }
 
 enum ChatBanner: Equatable {

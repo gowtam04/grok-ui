@@ -45,6 +45,10 @@ struct StreamingJSONParser {
             return [.error(.malformedJSON(line: line))]
         }
 
+        if let sessionId = object["sessionId"] as? String, !sessionId.isEmpty {
+            return [.sessionId(sessionId)]
+        }
+
         guard let type = object["type"] as? String else {
             return []
         }
@@ -59,6 +63,11 @@ struct StreamingJSONParser {
         case "end":
             let stopReason = object["stopReason"] as? String
             return [.turnComplete(stopReason: stopReason)]
+        case "sessionId":
+            if let sessionId = object["data"] as? String, !sessionId.isEmpty {
+                return [.sessionId(sessionId)]
+            }
+            return []
         default:
             return []
         }

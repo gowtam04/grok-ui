@@ -1,26 +1,40 @@
+import SwiftData
 import SwiftUI
 
 @main
 struct GrokAgentManagerApp: App {
     @State private var appState = AppState()
     @State private var settingsStore = SettingsStore()
-    @State private var sessionDependencies = SessionDependencies.make(
-        grokFound: false,
-        grokURL: nil,
-        settings: .defaults
-    )
+    private let modelContainer = PersistenceController.shared
+    @State private var sessionStore: SessionStore
+    @State private var sessionDependencies: SessionDependencies
+
+    init() {
+        let container = PersistenceController.shared
+        let store = SessionStore(modelContext: container.mainContext)
+        _sessionStore = State(initialValue: store)
+        _sessionDependencies = State(
+            initialValue: SessionDependencies.make(
+                grokFound: false,
+                grokURL: nil,
+                settings: .defaults,
+                sessionStore: store
+            )
+        )
+    }
 
     var body: some Scene {
         WindowGroup {
             MainWindowView()
                 .environment(appState)
                 .environment(settingsStore)
+                .environment(sessionStore)
                 .environment(sessionDependencies.chatViewModel)
                 .environment(sessionDependencies.sessionCoordinator)
+                .modelContainer(modelContainer)
                 .task {
                     await resolveGrokOnLaunch()
                 }
-            // Phase 4: inject SwiftData modelContainer from PersistenceController
             // Phase 8: run initial GrokAuthService.checkAuth() and mirror into appState.authState
         }
         .defaultSize(width: 1200, height: 800)
@@ -38,7 +52,8 @@ struct GrokAgentManagerApp: App {
             sessionDependencies = SessionDependencies.make(
                 grokFound: false,
                 grokURL: nil,
-                settings: settingsStore.settings
+                settings: settingsStore.settings,
+                sessionStore: sessionStore
             )
             return
         }
@@ -51,9 +66,10 @@ struct GrokAgentManagerApp: App {
             sessionDependencies = SessionDependencies.make(
                 grokFound: true,
                 grokURL: resolvedURL,
-                settings: settingsStore.settings
+                settings: settingsStore.settings,
+                sessionStore: sessionStore
             )
-            await autoCreateSessionIfNeeded()
+            await restoreOrCreateSessionIfNeeded()
         } catch {
             appState.grokFound = false
             appState.resolvedGrokPath = nil
@@ -61,30 +77,40 @@ struct GrokAgentManagerApp: App {
             sessionDependencies = SessionDependencies.make(
                 grokFound: false,
                 grokURL: nil,
-                settings: settingsStore.settings
+                settings: settingsStore.settings,
+                sessionStore: sessionStore
             )
         }
     }
 
     @MainActor
-    private func autoCreateSessionIfNeeded() async {
+    private func restoreOrCreateSessionIfNeeded() async {
         guard appState.grokFound else { return }
 
-        let defaultCwdPath = settingsStore.settings.defaultCwd
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: defaultCwdPath, isDirectory: &isDirectory),
-              isDirectory.boolValue else {
-            return
-        }
-
-        let cwdURL = URL(fileURLWithPath: defaultCwdPath, isDirectory: true)
-
         do {
+            let sessions = try sessionStore.fetchAll()
+            if let latest = sessions.first {
+                try await sessionDependencies.sessionCoordinator.selectSession(latest)
+                appState.selectedSidebarItem = .sessions
+                appState.selectedSessionID = latest.id
+                return
+            }
+
+            let defaultCwdPath = settingsStore.settings.defaultCwd
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: defaultCwdPath, isDirectory: &isDirectory),
+                  isDirectory.boolValue else {
+                return
+            }
+
+            let cwdURL = URL(fileURLWithPath: defaultCwdPath, isDirectory: true)
             try await sessionDependencies.sessionCoordinator.createNewSession(
                 cwd: cwdURL,
                 agent: nil,
                 model: settingsStore.settings.defaultModel
             )
+            appState.selectedSidebarItem = .sessions
+            appState.selectedSessionID = sessionDependencies.sessionCoordinator.activeSession?.id
         } catch {
             sessionDependencies.chatViewModel.showError(from: error)
         }
@@ -96,7 +122,12 @@ private struct SessionDependencies {
     let chatViewModel: ChatViewModel
     let sessionCoordinator: SessionCoordinator
 
-    static func make(grokFound: Bool, grokURL: URL?, settings: AppSettings) -> SessionDependencies {
+    static func make(
+        grokFound: Bool,
+        grokURL: URL?,
+        settings: AppSettings,
+        sessionStore: SessionStore
+    ) -> SessionDependencies {
         let chatViewModel = ChatViewModel(grokAvailable: grokFound, cwd: nil)
 
         let transport: SessionTransport
@@ -112,6 +143,7 @@ private struct SessionDependencies {
 
         let sessionCoordinator = SessionCoordinator(
             chatViewModel: chatViewModel,
+            sessionStore: sessionStore,
             transport: transport,
             debugLogging: settings.debugLogging
         )

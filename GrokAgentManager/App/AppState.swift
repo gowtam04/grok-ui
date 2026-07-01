@@ -16,6 +16,7 @@ enum AuthState: Equatable {
 @Observable
 final class AppState {
     var selectedSidebarItem: SidebarItem = .sessions
+    var selectedSessionID: UUID?
     var authState: AuthState = .unknown
     var showOnboarding: Bool = false
     var grokFound: Bool = false
