@@ -77,6 +77,7 @@ actor GrokProcessRunner {
         let process: Process
         let stdoutHandle: FileHandle
         let stderrHandle: FileHandle
+        let drainRemainingOutput: () -> Void
         let flushRemainingLine: () -> Void
 
         func waitForExit(debugLogging: Bool, stderrHandle: FileHandle) async throws {
@@ -94,6 +95,7 @@ actor GrokProcessRunner {
 
                 process.terminationHandler = { proc in
                     stdoutHandle.readabilityHandler = nil
+                    drainRemainingOutput()
                     flushRemainingLine()
                     let stderrData = stderrHandle.readDataToEndOfFile()
                     let stderr = String(data: stderrData, encoding: .utf8) ?? ""
@@ -216,6 +218,20 @@ actor GrokProcessRunner {
                 onLine(remaining)
             }
 
+            func drainRemainingOutput() {
+                let data = stdoutHandle.readDataToEndOfFile()
+                guard let chunk = String(data: data, encoding: .utf8), !chunk.isEmpty else {
+                    return
+                }
+
+                lineBuffer.append(chunk)
+                while let newlineIndex = lineBuffer.firstIndex(of: "\n") {
+                    let line = String(lineBuffer[..<newlineIndex])
+                    lineBuffer = String(lineBuffer[lineBuffer.index(after: newlineIndex)...])
+                    onLine(line)
+                }
+            }
+
             stdoutHandle.readabilityHandler = { handle in
                 let data = handle.availableData
                 if data.isEmpty {
@@ -245,17 +261,13 @@ actor GrokProcessRunner {
                 continuation.resume(with: result)
             }
 
-            process.terminationHandler = { _ in
-                stdoutHandle.readabilityHandler = nil
-                flushRemainingLine()
-            }
-
             do {
                 try process.run()
                 resumeOnce(with: .success(StreamingProcessHandle(
                     process: process,
                     stdoutHandle: stdoutHandle,
                     stderrHandle: stderrPipe.fileHandleForReading,
+                    drainRemainingOutput: drainRemainingOutput,
                     flushRemainingLine: flushRemainingLine
                 )))
             } catch {

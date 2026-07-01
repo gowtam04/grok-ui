@@ -37,9 +37,30 @@ enum GrokIntegrationError: Equatable {
 enum SessionCoordinatorError: Equatable, Error {
     case noActiveSession
     case invalidDefaultWorkingDirectory(path: String)
+    case agentNotFound(name: String)
 }
 
 enum ChatBanner: Equatable {
     case grokNotFound
     case error(String)
+}
+
+enum AgentSource: String, Codable, Equatable, CaseIterable {
+    case user
+    case project
+    case builtin
+    case plugin
+
+    var displayName: String {
+        switch self {
+        case .user:
+            return "User"
+        case .project:
+            return "Project"
+        case .builtin:
+            return "Built-in"
+        case .plugin:
+            return "Plugin"
+        }
+    }
 }

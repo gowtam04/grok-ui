@@ -7,6 +7,7 @@ struct GrokAgentManagerApp: App {
     @State private var settingsStore = SettingsStore()
     private let modelContainer = PersistenceController.shared
     @State private var sessionStore: SessionStore
+    @State private var agentStore = AgentStore()
     @State private var sessionDependencies: SessionDependencies
 
     init() {
@@ -24,6 +25,7 @@ struct GrokAgentManagerApp: App {
                 .environment(appState)
                 .environment(settingsStore)
                 .environment(sessionStore)
+                .environment(agentStore)
                 .environment(sessionDependencies.chatViewModel)
                 .environment(sessionDependencies.sessionCoordinator)
                 .modelContainer(modelContainer)
@@ -44,6 +46,7 @@ struct GrokAgentManagerApp: App {
             appState.grokFound = false
             appState.resolvedGrokPath = nil
             appState.grokVersion = nil
+            agentStore.grokURL = nil
             sessionDependencies = SessionDependencies.makeUnavailable(sessionStore: sessionStore)
             return
         }
@@ -53,6 +56,7 @@ struct GrokAgentManagerApp: App {
             appState.resolvedGrokPath = resolvedURL
             appState.grokFound = true
             appState.grokVersion = version
+            agentStore.grokURL = resolvedURL
             sessionDependencies = await SessionDependencies.make(
                 grokFound: true,
                 grokURL: resolvedURL,
@@ -64,6 +68,7 @@ struct GrokAgentManagerApp: App {
             appState.grokFound = false
             appState.resolvedGrokPath = nil
             appState.grokVersion = nil
+            agentStore.grokURL = nil
             sessionDependencies = SessionDependencies.makeUnavailable(sessionStore: sessionStore)
         }
     }

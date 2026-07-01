@@ -126,6 +126,8 @@ final class ChatViewModel {
                 return "Select a project folder before sending a message."
             case .invalidDefaultWorkingDirectory(let path):
                 return "Default project folder does not exist or is not a directory: \(path). Update it in Settings."
+            case .agentNotFound(let name):
+                return "Agent \"\(name)\" was not found. Choose a different profile or refresh the agent list."
             }
         }
 

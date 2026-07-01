@@ -71,7 +71,16 @@ final class SessionCoordinator {
         }
     }
 
-    func createNewSession(cwd: URL, agent: String?, model: String) async throws {
+    func createNewSession(
+        cwd: URL,
+        agent: String?,
+        model: String,
+        knownAgentNames: Set<String>? = nil
+    ) async throws {
+        if let agent, !agent.isEmpty, let knownAgentNames, !knownAgentNames.contains(agent) {
+            throw SessionCoordinatorError.agentNotFound(name: agent)
+        }
+
         let session = try sessionStore.createSession(
             cwdPath: cwd.path,
             modelId: model,
@@ -79,6 +88,13 @@ final class SessionCoordinator {
         )
         try sessionStore.save()
         try await selectSession(session)
+    }
+
+    func updateAgentSelection(_ agentName: String?) throws {
+        guard let session = activeSession, !session.isAgentLocked else { return }
+        selectedAgentName = agentName
+        session.agentName = agentName
+        try sessionStore.save()
     }
 
     func sendMessage(_ text: String) async throws {

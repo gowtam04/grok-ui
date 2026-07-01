@@ -16,7 +16,7 @@
 		A10000000000000000000007 /* AppColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000107 /* AppColors.swift */; };
 		A10000000000000000000008 /* AppTypography.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000108 /* AppTypography.swift */; };
 		A10000000000000000000009 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000109 /* ChatView.swift */; };
-		A1000000000000000000000A /* AgentsPlaceholderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000010A /* AgentsPlaceholderView.swift */; };
+
 		A1000000000000000000000B /* SettingsPlaceholderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000010B /* SettingsPlaceholderView.swift */; };
 		A1000000000000000000000C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000010C /* Assets.xcassets */; };
 		A1000000000000000000000D /* AppStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000010D /* AppStateTests.swift */; };
@@ -75,6 +75,19 @@
 		A1000000000000000000008C /* ThinkingStreamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000158 /* ThinkingStreamView.swift */; };
 		A1000000000000000000008D /* PlanChecklistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000159 /* PlanChecklistView.swift */; };
 		A1000000000000000000008E /* ActivityPanelRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000160 /* ActivityPanelRoutingTests.swift */; };
+		A100000000000000000000A0 /* AgentProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000170 /* AgentProfile.swift */; };
+		A100000000000000000000A1 /* InspectModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000171 /* InspectModels.swift */; };
+		A100000000000000000000A2 /* GrokInspectService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000172 /* GrokInspectService.swift */; };
+		A100000000000000000000A3 /* AgentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000173 /* AgentStore.swift */; };
+		A100000000000000000000A4 /* AgentFileParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000174 /* AgentFileParser.swift */; };
+		A100000000000000000000A5 /* AgentValidator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000175 /* AgentValidator.swift */; };
+		A100000000000000000000A6 /* AgentsGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000176 /* AgentsGridView.swift */; };
+		A100000000000000000000A7 /* AgentCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000177 /* AgentCardView.swift */; };
+		A100000000000000000000A8 /* AgentEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000178 /* AgentEditorView.swift */; };
+		A100000000000000000000A9 /* AgentsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000179 /* AgentsViewModel.swift */; };
+		A100000000000000000000AA /* AgentFileParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000017A /* AgentFileParserTests.swift */; };
+		A100000000000000000000AB /* AgentValidatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000017B /* AgentValidatorTests.swift */; };
+		A100000000000000000000AC /* Yams in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000AE /* Yams */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -97,7 +110,7 @@
 		A10000000000000000000107 /* AppColors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppColors.swift; sourceTree = "<group>"; };
 		A10000000000000000000108 /* AppTypography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTypography.swift; sourceTree = "<group>"; };
 		A10000000000000000000109 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
-		A1000000000000000000010A /* AgentsPlaceholderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentsPlaceholderView.swift; sourceTree = "<group>"; };
+
 		A1000000000000000000010B /* SettingsPlaceholderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPlaceholderView.swift; sourceTree = "<group>"; };
 		A1000000000000000000010C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A1000000000000000000010D /* AppStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStateTests.swift; sourceTree = "<group>"; };
@@ -159,6 +172,18 @@
 		A10000000000000000000158 /* ThinkingStreamView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThinkingStreamView.swift; sourceTree = "<group>"; };
 		A10000000000000000000159 /* PlanChecklistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanChecklistView.swift; sourceTree = "<group>"; };
 		A10000000000000000000160 /* ActivityPanelRoutingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityPanelRoutingTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000170 /* AgentProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentProfile.swift; sourceTree = "<group>"; };
+		A10000000000000000000171 /* InspectModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectModels.swift; sourceTree = "<group>"; };
+		A10000000000000000000172 /* GrokInspectService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokInspectService.swift; sourceTree = "<group>"; };
+		A10000000000000000000173 /* AgentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentStore.swift; sourceTree = "<group>"; };
+		A10000000000000000000174 /* AgentFileParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentFileParser.swift; sourceTree = "<group>"; };
+		A10000000000000000000175 /* AgentValidator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentValidator.swift; sourceTree = "<group>"; };
+		A10000000000000000000176 /* AgentsGridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentsGridView.swift; sourceTree = "<group>"; };
+		A10000000000000000000177 /* AgentCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentCardView.swift; sourceTree = "<group>"; };
+		A10000000000000000000178 /* AgentEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentEditorView.swift; sourceTree = "<group>"; };
+		A10000000000000000000179 /* AgentsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentsViewModel.swift; sourceTree = "<group>"; };
+		A1000000000000000000017A /* AgentFileParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentFileParserTests.swift; sourceTree = "<group>"; };
+		A1000000000000000000017B /* AgentValidatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentValidatorTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -166,6 +191,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A100000000000000000000AC /* Yams in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -222,6 +248,8 @@
 				A10000000000000000000149 /* ACPStreamParserTests.swift */,
 				A10000000000000000000160 /* ActivityPanelRoutingTests.swift */,
 				A10000000000000000000161 /* ACPPermissionHandlerTests.swift */,
+				A1000000000000000000017A /* AgentFileParserTests.swift */,
+				A1000000000000000000017B /* AgentValidatorTests.swift */,
 			);
 			path = GrokAgentManagerTests;
 			sourceTree = "<group>";
@@ -322,7 +350,10 @@
 		A10000000000000000000069 /* Agents */ = {
 			isa = PBXGroup;
 			children = (
-				A1000000000000000000010A /* AgentsPlaceholderView.swift */,
+				A10000000000000000000176 /* AgentsGridView.swift */,
+				A10000000000000000000177 /* AgentCardView.swift */,
+				A10000000000000000000178 /* AgentEditorView.swift */,
+				A10000000000000000000179 /* AgentsViewModel.swift */,
 			);
 			path = Agents;
 			sourceTree = "<group>";
@@ -365,6 +396,8 @@
 				A10000000000000000000124 /* ChatMessage.swift */,
 				A10000000000000000000141 /* ToolCallEvent.swift */,
 				A10000000000000000000142 /* PlanEntry.swift */,
+				A10000000000000000000170 /* AgentProfile.swift */,
+				A10000000000000000000171 /* InspectModels.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -385,6 +418,7 @@
 				A10000000000000000000077 /* Session */,
 				A10000000000000000000078 /* Headless */,
 				A1000000000000000000007D /* ACP */,
+				A1000000000000000000007E /* Agent */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -425,8 +459,19 @@
 			children = (
 				A10000000000000000000119 /* GrokPathResolver.swift */,
 				A1000000000000000000011A /* GrokProcessRunner.swift */,
+				A10000000000000000000172 /* GrokInspectService.swift */,
 			);
 			path = Grok;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000007E /* Agent */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000173 /* AgentStore.swift */,
+				A10000000000000000000174 /* AgentFileParser.swift */,
+				A10000000000000000000175 /* AgentValidator.swift */,
+			);
+			path = Agent;
 			sourceTree = "<group>";
 		};
 		A1000000000000000000006B /* Shell */ = {
@@ -465,6 +510,9 @@
 			dependencies = (
 			);
 			name = GrokAgentManager;
+			packageProductDependencies = (
+				A100000000000000000000AE /* Yams */,
+			);
 			productName = GrokAgentManager;
 			productReference = A10000000000000000000112 /* GrokAgentManager.app */;
 			productType = "com.apple.product-type.application";
@@ -515,6 +563,9 @@
 				Base,
 			);
 			mainGroup = A10000000000000000000060;
+			packageReferences = (
+				A100000000000000000000AD /* XCRemoteSwiftPackageReference "Yams" */,
+			);
 			productRefGroup = A10000000000000000000063 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -556,7 +607,6 @@
 				A10000000000000000000007 /* AppColors.swift in Sources */,
 				A10000000000000000000008 /* AppTypography.swift in Sources */,
 				A10000000000000000000009 /* ChatView.swift in Sources */,
-				A1000000000000000000000A /* AgentsPlaceholderView.swift in Sources */,
 				A1000000000000000000000B /* SettingsPlaceholderView.swift in Sources */,
 				A10000000000000000000011 /* PlaceholderBanner.swift in Sources */,
 				A10000000000000000000014 /* AppSettings.swift in Sources */,
@@ -598,6 +648,16 @@
 				A1000000000000000000008B /* ToolCallLogView.swift in Sources */,
 				A1000000000000000000008C /* ThinkingStreamView.swift in Sources */,
 				A1000000000000000000008D /* PlanChecklistView.swift in Sources */,
+				A100000000000000000000A0 /* AgentProfile.swift in Sources */,
+				A100000000000000000000A1 /* InspectModels.swift in Sources */,
+				A100000000000000000000A2 /* GrokInspectService.swift in Sources */,
+				A100000000000000000000A3 /* AgentStore.swift in Sources */,
+				A100000000000000000000A4 /* AgentFileParser.swift in Sources */,
+				A100000000000000000000A5 /* AgentValidator.swift in Sources */,
+				A100000000000000000000A6 /* AgentsGridView.swift in Sources */,
+				A100000000000000000000A7 /* AgentCardView.swift in Sources */,
+				A100000000000000000000A8 /* AgentEditorView.swift in Sources */,
+				A100000000000000000000A9 /* AgentsViewModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -622,6 +682,8 @@
 				A1000000000000000000005C /* ACPStreamParserTests.swift in Sources */,
 				A1000000000000000000008E /* ActivityPanelRoutingTests.swift in Sources */,
 				A1000000000000000000008F /* ACPPermissionHandlerTests.swift in Sources */,
+				A100000000000000000000AA /* AgentFileParserTests.swift in Sources */,
+				A100000000000000000000AB /* AgentValidatorTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -877,6 +939,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A100000000000000000000AD /* XCRemoteSwiftPackageReference "Yams" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/jpsim/Yams";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 5.1.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A100000000000000000000AE /* Yams */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000000000000000000AD /* XCRemoteSwiftPackageReference "Yams" */;
+			productName = Yams;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A10000000000000000000030 /* Project object */;
 }

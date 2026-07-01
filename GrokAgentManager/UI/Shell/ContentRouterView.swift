@@ -24,7 +24,7 @@ struct ContentRouterView: View {
             case .chat:
                 ChatView()
             case .agents:
-                AgentsPlaceholderView()
+                AgentsGridView()
             case .settings:
                 SettingsView()
             }

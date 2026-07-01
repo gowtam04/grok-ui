@@ -3,6 +3,7 @@ import SwiftUI
 struct SessionRowView: View {
     let session: ChatSession
     let isSelected: Bool
+    var isAgentMissing: Bool = false
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
@@ -49,10 +50,19 @@ struct SessionRowView: View {
                             .font(AppTypography.caption())
                             .foregroundStyle(AppColors.secondaryText.opacity(0.6))
 
-                        Text(agentName)
-                            .font(AppTypography.caption())
-                            .foregroundStyle(AppColors.secondaryText)
-                            .lineLimit(1)
+                        HStack(spacing: 4) {
+                            if isAgentMissing {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.orange)
+                                    .help("Agent \"\(agentName)\" is no longer available")
+                            }
+
+                            Text(agentName)
+                                .font(AppTypography.caption())
+                                .foregroundStyle(isAgentMissing ? .orange : AppColors.secondaryText)
+                                .lineLimit(1)
+                        }
                     }
                 }
             }
