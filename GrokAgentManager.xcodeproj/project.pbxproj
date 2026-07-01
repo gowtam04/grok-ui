@@ -24,6 +24,16 @@
 		A1000000000000000000000F /* SidebarItemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000010F /* SidebarItemTests.swift */; };
 		A10000000000000000000010 /* GrokAgentManagerModuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000110 /* GrokAgentManagerModuleTests.swift */; };
 		A10000000000000000000011 /* PlaceholderBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000114 /* PlaceholderBanner.swift */; };
+		A10000000000000000000012 /* GrokPathResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000115 /* GrokPathResolverTests.swift */; };
+		A10000000000000000000013 /* SettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000116 /* SettingsStoreTests.swift */; };
+		A10000000000000000000014 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000117 /* AppSettings.swift */; };
+		A10000000000000000000015 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000118 /* SettingsStore.swift */; };
+		A10000000000000000000016 /* GrokPathResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000119 /* GrokPathResolver.swift */; };
+		A10000000000000000000017 /* GrokProcessRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011A /* GrokProcessRunner.swift */; };
+		A10000000000000000000018 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011B /* SettingsView.swift */; };
+		A10000000000000000000019 /* SettingsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011C /* SettingsViewModel.swift */; };
+		A1000000000000000000001A /* GrokProcessRunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011D /* GrokProcessRunnerTests.swift */; };
+		A1000000000000000000001B /* SettingsViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011E /* SettingsViewModelTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -57,6 +67,16 @@
 		A10000000000000000000112 /* GrokAgentManager.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GrokAgentManager.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000113 /* GrokAgentManagerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GrokAgentManagerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000114 /* PlaceholderBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderBanner.swift; sourceTree = "<group>"; };
+		A10000000000000000000115 /* GrokPathResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokPathResolverTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000116 /* SettingsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStoreTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000117 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		A10000000000000000000118 /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
+		A10000000000000000000119 /* GrokPathResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokPathResolver.swift; sourceTree = "<group>"; };
+		A1000000000000000000011A /* GrokProcessRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokProcessRunner.swift; sourceTree = "<group>"; };
+		A1000000000000000000011B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A1000000000000000000011C /* SettingsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewModel.swift; sourceTree = "<group>"; };
+		A1000000000000000000011D /* GrokProcessRunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokProcessRunnerTests.swift; sourceTree = "<group>"; };
+		A1000000000000000000011E /* SettingsViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewModelTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -91,6 +111,8 @@
 			children = (
 				A10000000000000000000101 /* GrokAgentManagerApp.swift */,
 				A10000000000000000000064 /* App */,
+				A1000000000000000000006E /* Core */,
+				A10000000000000000000074 /* Services */,
 				A10000000000000000000065 /* Features */,
 				A10000000000000000000066 /* UI */,
 				A10000000000000000000067 /* Resources */,
@@ -105,6 +127,10 @@
 				A1000000000000000000010E /* ContentRouteTests.swift */,
 				A1000000000000000000010F /* SidebarItemTests.swift */,
 				A10000000000000000000110 /* GrokAgentManagerModuleTests.swift */,
+				A10000000000000000000115 /* GrokPathResolverTests.swift */,
+				A10000000000000000000116 /* SettingsStoreTests.swift */,
+				A1000000000000000000011D /* GrokProcessRunnerTests.swift */,
+				A1000000000000000000011E /* SettingsViewModelTests.swift */,
 			);
 			path = GrokAgentManagerTests;
 			sourceTree = "<group>";
@@ -183,8 +209,44 @@
 			isa = PBXGroup;
 			children = (
 				A1000000000000000000010B /* SettingsPlaceholderView.swift */,
+				A1000000000000000000011B /* SettingsView.swift */,
+				A1000000000000000000011C /* SettingsViewModel.swift */,
 			);
 			path = Settings;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000006E /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				A1000000000000000000006F /* Settings */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000006F /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000117 /* AppSettings.swift */,
+				A10000000000000000000118 /* SettingsStore.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000074 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000075 /* Grok */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000075 /* Grok */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000119 /* GrokPathResolver.swift */,
+				A1000000000000000000011A /* GrokProcessRunner.swift */,
+			);
+			path = Grok;
 			sourceTree = "<group>";
 		};
 		A1000000000000000000006B /* Shell */ = {
@@ -318,6 +380,12 @@
 				A1000000000000000000000A /* AgentsPlaceholderView.swift in Sources */,
 				A1000000000000000000000B /* SettingsPlaceholderView.swift in Sources */,
 				A10000000000000000000011 /* PlaceholderBanner.swift in Sources */,
+				A10000000000000000000014 /* AppSettings.swift in Sources */,
+				A10000000000000000000015 /* SettingsStore.swift in Sources */,
+				A10000000000000000000016 /* GrokPathResolver.swift in Sources */,
+				A10000000000000000000017 /* GrokProcessRunner.swift in Sources */,
+				A10000000000000000000018 /* SettingsView.swift in Sources */,
+				A10000000000000000000019 /* SettingsViewModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -329,6 +397,10 @@
 				A1000000000000000000000E /* ContentRouteTests.swift in Sources */,
 				A1000000000000000000000F /* SidebarItemTests.swift in Sources */,
 				A10000000000000000000010 /* GrokAgentManagerModuleTests.swift in Sources */,
+				A10000000000000000000012 /* GrokPathResolverTests.swift in Sources */,
+				A10000000000000000000013 /* SettingsStoreTests.swift in Sources */,
+				A1000000000000000000001A /* GrokProcessRunnerTests.swift in Sources */,
+				A1000000000000000000001B /* SettingsViewModelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

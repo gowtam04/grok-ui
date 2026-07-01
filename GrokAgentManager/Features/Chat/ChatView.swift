@@ -1,8 +1,14 @@
 import SwiftUI
 
 struct ChatView: View {
+    @Environment(AppState.self) private var appState
+
     var body: some View {
         VStack(spacing: 0) {
+            if !appState.grokFound {
+                grokNotFoundBanner
+            }
+
             PlaceholderBanner(
                 phase: "Phase 3",
                 detail: "Headless chat and streaming arrive in the next build phase."
@@ -23,6 +29,41 @@ struct ChatView: View {
             inputStub
         }
         .background(AppColors.background)
+    }
+
+    private var grokNotFoundBanner: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.orange)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Grok CLI not found")
+                    .font(AppTypography.callout())
+                    .fontWeight(.semibold)
+
+                Text("Install from x.ai/cli or set the binary path in Settings.")
+                    .font(AppTypography.caption())
+                    .foregroundStyle(AppColors.secondaryText)
+            }
+
+            Spacer(minLength: 0)
+
+            Button("Open Settings") {
+                appState.selectedSidebarItem = .settings
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(AppColors.accent)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color.orange.opacity(0.1))
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(AppColors.separator)
+                .frame(height: 1)
+        }
     }
 
     private var header: some View {

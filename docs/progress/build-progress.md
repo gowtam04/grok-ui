@@ -36,6 +36,38 @@
 
 ---
 
+## Phase 2: Grok Path Resolution & Settings Foundation
+
+**Status:** Complete  
+**Started:** 2026-07-01  
+**Orchestrator:** `/build-orchestrator phase 2`
+
+**Scope:**
+- `GrokPathResolver.swift`, `GrokProcessRunner.swift`
+- `AppSettings.swift`, `SettingsStore.swift`
+- `SettingsView.swift` (grok path picker, test button, version label)
+- Wire `AppState` to surface "grok not found" banner stub
+
+### Checklist
+
+- [x] Pre-flight complete
+- [x] Phase 2 tests written (27 new tests)
+- [x] Phase 2 red check (compile fail as expected)
+- [x] Phase 2 test review (3 MUST-FIX applied)
+- [x] Phase 2 implementation
+- [x] Phase 2 implementation review (2 MUST-FIX applied)
+- [x] Phase 2 regression (49/49 tests pass)
+
+### Log
+
+| Timestamp | Step | Result |
+|-----------|------|--------|
+| 2026-07-01 | Phase 2 tests | GrokPathResolverTests (16), SettingsStoreTests (6), AppStateTests (+5) |
+| 2026-07-01 | Phase 2 impl | Path resolver, settings store, SettingsView, grok-not-found banner |
+| 2026-07-01 | Phase 2 fixes | grokFound requires validate; failed test preserves global state |
+
+---
+
 ## Upcoming Phases
 
-Phases 2–10 per `docs/architecture/implementation-plan.md` — not started.
+Phases 3–10 per `docs/architecture/implementation-plan.md` — not started.

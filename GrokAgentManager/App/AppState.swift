@@ -18,4 +18,7 @@ final class AppState {
     var selectedSidebarItem: SidebarItem = .sessions
     var authState: AuthState = .unknown
     var showOnboarding: Bool = false
+    var grokFound: Bool = false
+    var resolvedGrokPath: URL?
+    var grokVersion: String?
 }

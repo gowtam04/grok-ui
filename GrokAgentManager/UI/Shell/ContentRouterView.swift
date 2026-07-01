@@ -26,7 +26,7 @@ struct ContentRouterView: View {
             case .agents:
                 AgentsPlaceholderView()
             case .settings:
-                SettingsPlaceholderView()
+                SettingsView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

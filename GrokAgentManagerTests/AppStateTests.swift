@@ -90,4 +90,72 @@ final class AppStateTests: XCTestCase {
         state.showOnboarding = false
         XCTAssertFalse(state.showOnboarding)
     }
+
+    // MARK: - Phase 2: grok resolution banner stub
+
+    func testGrokFoundDefaultsToFalseUntilResolved() {
+        let state = AppState()
+
+        XCTAssertFalse(
+            state.grokFound,
+            "Phase 2: grok binary not verified at init; banner stub should assume not found until resolution succeeds"
+        )
+    }
+
+    func testGrokFoundUpdatesWhenBinaryIsResolved() {
+        let state = AppState()
+
+        state.grokFound = true
+
+        XCTAssertTrue(state.grokFound)
+    }
+
+    func testGrokFoundUpdatesWhenBinaryIsMissing() {
+        let state = AppState()
+        state.grokFound = true
+
+        state.grokFound = false
+
+        XCTAssertFalse(state.grokFound)
+    }
+
+    func testResolvedGrokPathDefaultsToNil() {
+        let state = AppState()
+
+        XCTAssertNil(
+            state.resolvedGrokPath,
+            "Phase 2: resolved path should be nil until GrokPathResolver succeeds"
+        )
+    }
+
+    func testResolvedGrokPathStoresValidatedBinaryURL() {
+        let state = AppState()
+        let grokURL = URL(fileURLWithPath: "/Users/test/.grok/bin/grok")
+
+        state.resolvedGrokPath = grokURL
+        state.grokFound = true
+
+        XCTAssertEqual(state.resolvedGrokPath, grokURL)
+        XCTAssertTrue(state.grokFound)
+    }
+
+    func testGrokVersionDefaultsToNil() {
+        let state = AppState()
+
+        XCTAssertNil(
+            state.grokVersion,
+            "Phase 2: version label should be nil until validate(at:) succeeds"
+        )
+    }
+
+    func testGrokVersionStoresValidatedVersionString() {
+        let state = AppState()
+        let grokURL = URL(fileURLWithPath: "/Users/test/.grok/bin/grok")
+
+        state.resolvedGrokPath = grokURL
+        state.grokFound = true
+        state.grokVersion = "grok version 1.2.3"
+
+        XCTAssertEqual(state.grokVersion, "grok version 1.2.3")
+    }
 }
