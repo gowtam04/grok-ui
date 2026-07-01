@@ -163,6 +163,19 @@ final class ChatViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.messages[1].isStreaming)
     }
 
+    func testMessageChunkIncrementsStreamRevision() async {
+        let viewModel = makeViewModel()
+        viewModel.inputText = "Hi"
+        await viewModel.send()
+
+        XCTAssertEqual(viewModel.streamRevision, 0)
+
+        viewModel.receiveStreamEvent(.messageChunk("Hello"))
+        viewModel.receiveStreamEvent(.messageChunk(" world"))
+
+        XCTAssertEqual(viewModel.streamRevision, 2)
+    }
+
     func testTurnCompleteFinishesStreamingOnAssistantMessage() async {
         let viewModel = makeViewModel()
         viewModel.inputText = "Hi"

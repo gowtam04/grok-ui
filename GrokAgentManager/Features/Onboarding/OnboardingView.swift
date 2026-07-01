@@ -6,7 +6,10 @@ struct OnboardingView: View {
     @Environment(AgentStore.self) private var agentStore
     @Environment(AppRuntimeCoordinator.self) private var runtimeCoordinator
     @Environment(\.grokAuthService) private var authService
-    @Environment(SessionCoordinator.self) private var sessionCoordinator
+
+    private var sessionCoordinator: SessionCoordinator {
+        runtimeCoordinator.sessionDependencies.sessionCoordinator
+    }
 
     @State private var viewModel: OnboardingViewModel?
 

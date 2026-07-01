@@ -3,44 +3,56 @@ import SwiftUI
 struct MessageListView: View {
     let messages: [ChatMessageItem]
     var isStreaming: Bool = false
+    var streamRevision: Int = 0
     var projectName: String?
 
     private let bottomAnchorID = "message-list-bottom"
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                if messages.isEmpty {
-                    emptyState
-                        .frame(maxWidth: .infinity, minHeight: 420)
-                } else {
-                    LazyVStack(alignment: .leading, spacing: 20) {
-                        ForEach(messages) { message in
-                            MessageBubbleView(message: message)
-                                .id(message.id)
-                        }
+        GeometryReader { geometry in
+            ScrollViewReader { proxy in
+                ScrollView {
+                    if messages.isEmpty {
+                        emptyState
+                            .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                    } else {
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
 
-                        Color.clear
-                            .frame(height: 1)
-                            .id(bottomAnchorID)
+                            VStack(alignment: .leading, spacing: 20) {
+                                ForEach(messages) { message in
+                                    MessageBubbleView(message: message)
+                                        .id(message.id)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            Color.clear
+                                .frame(height: 1)
+                                .id(bottomAnchorID)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 24)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 24)
                 }
-            }
-            .onChange(of: messages.count) { _, _ in
-                scrollToBottom(proxy, animated: true)
-            }
-            .onChange(of: messages.last?.content) { _, _ in
-                scrollToBottom(proxy, animated: false)
-            }
-            .onChange(of: isStreaming) { _, streaming in
-                if streaming {
+                .onChange(of: messages.count) { _, _ in
                     scrollToBottom(proxy, animated: true)
                 }
-            }
-            .onAppear {
-                scrollToBottom(proxy, animated: false)
+                .onChange(of: messages.last?.content) { _, _ in
+                    scrollToBottom(proxy, animated: false)
+                }
+                .onChange(of: streamRevision) { _, _ in
+                    scrollToBottom(proxy, animated: false)
+                }
+                .onChange(of: isStreaming) { _, streaming in
+                    if streaming {
+                        scrollToBottom(proxy, animated: true)
+                    }
+                }
+                .onAppear {
+                    scrollToBottom(proxy, animated: false)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

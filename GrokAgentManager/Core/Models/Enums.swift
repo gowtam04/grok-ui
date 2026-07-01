@@ -36,6 +36,7 @@ enum GrokIntegrationError: Equatable {
 
 enum SessionCoordinatorError: Equatable, Error {
     case noActiveSession
+    case grokSessionNotAttached
     case invalidDefaultWorkingDirectory(path: String)
     case agentNotFound(name: String)
 }

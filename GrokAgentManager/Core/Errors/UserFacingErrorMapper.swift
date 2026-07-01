@@ -14,6 +14,11 @@ enum UserFacingErrorMapper {
                     title: "No active session",
                     message: "Select a project folder before sending a message."
                 )
+            case .grokSessionNotAttached:
+                return MappedError(
+                    title: "Session not connected",
+                    message: "Grok is not attached to this chat. Select the session again or use Restart Session."
+                )
             case .invalidDefaultWorkingDirectory(let path):
                 return MappedError(
                     title: "Invalid project folder",

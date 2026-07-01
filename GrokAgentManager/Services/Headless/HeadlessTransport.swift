@@ -43,7 +43,7 @@ final class HeadlessTransport: SessionTransport {
 
     func sendPrompt(_ text: String) async throws {
         guard let cwd = storedCWD else {
-            throw SessionCoordinatorError.noActiveSession
+            throw SessionCoordinatorError.grokSessionNotAttached
         }
 
         promptTask?.cancel()

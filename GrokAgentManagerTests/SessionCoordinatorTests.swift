@@ -363,6 +363,68 @@ final class SessionCoordinatorTests: XCTestCase {
         XCTAssertEqual(chatViewModel.messages.last?.content, "Partial")
         try store.save()
     }
+
+    func testSendMessageReattachesTransportWhenGrokSessionIdMissing() async throws {
+        let mockTransport = makeMockTransport()
+        mockTransport.sendPromptHandler = { _, emit in
+            emit(.messageChunk("Hello again"))
+            emit(.turnComplete(stopReason: "end_turn"))
+        }
+
+        let (coordinator, chatViewModel, transport, _) = makeCoordinator(transport: mockTransport)
+        try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
+
+        XCTAssertTrue(coordinator.isTransportAttached)
+        transport.grokSessionId = nil
+
+        try await coordinator.sendMessage("Retry")
+
+        XCTAssertTrue(coordinator.isTransportAttached)
+        XCTAssertEqual(chatViewModel.messages.last?.content, "Hello again")
+    }
+
+    func testSendMessageRollsBackEmptyTurnWhenPromptFails() async throws {
+        let transport = makeMockTransport()
+        transport.sendPromptError = SessionCoordinatorError.grokSessionNotAttached
+
+        let (coordinator, chatViewModel, _, store) = makeCoordinator(transport: transport)
+        try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
+
+        let messageCountBefore = chatViewModel.messages.count
+        try await coordinator.sendMessage("Retry")
+
+        XCTAssertEqual(chatViewModel.messages.count, messageCountBefore)
+        XCTAssertFalse(chatViewModel.isStreaming)
+        XCTAssertNotNil(chatViewModel.toastBanner)
+
+        let session = try XCTUnwrap(coordinator.activeSession)
+        XCTAssertEqual(session.sortedMessages.count, messageCountBefore)
+        try store.save()
+    }
+
+    func testEnsureSessionLoadedDoesNotWipeViewModelWhenPersistedAssistantIsStale() async throws {
+        let mockTransport = makeMockTransport()
+        mockTransport.sendPromptHandler = { _, emit in
+            emit(.messageChunk("Streamed reply"))
+            emit(.turnComplete(stopReason: "end_turn"))
+        }
+
+        let (coordinator, chatViewModel, _, store) = makeCoordinator(transport: mockTransport)
+        try await coordinator.createNewSession(cwd: defaultCWD, agent: nil, model: defaultModel)
+        let session = try XCTUnwrap(coordinator.activeSession)
+
+        try await coordinator.sendMessage("Hi")
+
+        XCTAssertEqual(chatViewModel.messages.last?.content, "Streamed reply")
+
+        let assistant = try XCTUnwrap(session.sortedMessages.last { $0.role == .assistant })
+        assistant.content = ""
+        try store.save()
+
+        try await coordinator.ensureSessionLoaded(sessionID: session.id)
+
+        XCTAssertEqual(chatViewModel.messages.last?.content, "Streamed reply")
+    }
 }
 
 // MARK: - Test doubles (test file only)
@@ -427,6 +489,7 @@ private final class MockHeadlessTransport: SessionTransport {
 
     func disconnect() {
         disconnectCalled = true
+        grokSessionId = nil
     }
 
     func shutdown() {

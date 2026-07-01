@@ -170,12 +170,12 @@ struct SessionUpdatePayload: Codable, Equatable {
     let items: [ACPPlanItem]?
 
     /// Resolved streaming text from either legacy `text` or grok 0.2.77 `content` blocks.
+    /// Preserves leading/trailing whitespace so space-only chunks are not dropped during streaming.
     var resolvedChunkText: String {
-        if let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+        if let text, !text.isEmpty {
             return text
         }
-        if let blockText = content?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !blockText.isEmpty {
+        if let blockText = content?.text, !blockText.isEmpty {
             return blockText
         }
         return ""

@@ -1,12 +1,21 @@
 import SwiftUI
 
 struct ChatView: View {
+    @Environment(AppRuntimeCoordinator.self) private var runtimeCoordinator
+
+    var body: some View {
+        ChatViewContent(dependencies: runtimeCoordinator.sessionDependencies)
+    }
+}
+
+private struct ChatViewContent: View {
+    @Bindable var dependencies: SessionDependencies
+
     @Environment(AppState.self) private var appState
     @Environment(SessionStore.self) private var sessionStore
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(AgentStore.self) private var agentStore
     @Environment(AppRuntimeCoordinator.self) private var runtimeCoordinator
-    @Environment(ACPPermissionHandler.self) private var permissionHandler
     @Environment(\.grokAuthService) private var authService
 
     @State private var availableAgents: [AgentProfile] = []
@@ -16,23 +25,28 @@ struct ChatView: View {
     @State private var autoApproveBinding = true
 
     private var chatViewModel: ChatViewModel {
-        runtimeCoordinator.sessionDependencies.chatViewModel
+        dependencies.chatViewModel
     }
 
     private var sessionCoordinator: SessionCoordinator {
-        runtimeCoordinator.sessionDependencies.sessionCoordinator
+        dependencies.sessionCoordinator
+    }
+
+    private var permissionHandler: ACPPermissionHandler {
+        dependencies.permissionHandler
     }
 
     var body: some View {
-        @Bindable var chatViewModel = runtimeCoordinator.sessionDependencies.chatViewModel
+        @Bindable var chatViewModel = dependencies.chatViewModel
 
-        ZStack(alignment: .top) {
+        return ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 blockingBannerSection
 
                 MessageListView(
                     messages: chatViewModel.messages,
                     isStreaming: chatViewModel.isStreaming,
+                    streamRevision: chatViewModel.streamRevision,
                     projectName: emptyStateProjectName
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

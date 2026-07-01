@@ -24,6 +24,13 @@ final class UserFacingErrorMapperTests: XCTestCase {
         XCTAssertEqual(mapped.title, "No active session")
     }
 
+    func testMapsSessionCoordinatorGrokSessionNotAttached() {
+        let mapped = UserFacingErrorMapper.map(SessionCoordinatorError.grokSessionNotAttached)
+
+        XCTAssertEqual(mapped.title, "Session not connected")
+        XCTAssertTrue(mapped.message.contains("Restart Session"))
+    }
+
     func testMessageCombinesTitleAndDetail() {
         let message = UserFacingErrorMapper.message(
             for: SessionCoordinatorError.agentNotFound(name: "missing")

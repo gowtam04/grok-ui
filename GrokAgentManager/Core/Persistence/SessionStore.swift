@@ -59,6 +59,12 @@ final class SessionStore {
         return matching
     }
 
+    func deleteMessage(_ message: ChatMessage, from session: ChatSession) {
+        session.messages.removeAll { $0.id == message.id }
+        modelContext.delete(message)
+        session.touchUpdatedAt()
+    }
+
     func appendMessage(
         to session: ChatSession,
         role: MessageRole,

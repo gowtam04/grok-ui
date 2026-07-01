@@ -104,9 +104,6 @@ private struct AppRootView: View {
                 .environment(sessionStore)
                 .environment(agentStore)
                 .environment(runtimeCoordinator)
-                .environment(runtimeCoordinator.sessionDependencies.chatViewModel)
-                .environment(runtimeCoordinator.sessionDependencies.sessionCoordinator)
-                .environment(runtimeCoordinator.sessionDependencies.permissionHandler)
                 .environment(\.grokAuthService, authService)
                 .modelContainer(modelContainer)
 

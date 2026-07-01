@@ -340,7 +340,10 @@ struct SessionListView: View {
         let isSameSession = appState.selectedSessionID == session.id
         let hasVisibleMessages = !chatViewModel.messages.isEmpty
             && sessionCoordinator.activeSession?.id == session.id
-        guard !isSameSession || !hasVisibleMessages else { return }
+        let needsTransportReattach = isSameSession
+            && sessionCoordinator.activeSession?.id == session.id
+            && !sessionCoordinator.isTransportAttached
+        guard !isSameSession || !hasVisibleMessages || needsTransportReattach else { return }
 
         appState.selectedSidebarItem = .sessions
         appState.selectedSessionID = session.id

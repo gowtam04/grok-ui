@@ -185,12 +185,32 @@ final class ACPStreamParserTests: XCTestCase {
         )
     }
 
-    func testStreamEventsSkipsEmptyContentBlockChunks() {
+    func testStreamEventsPreservesWhitespaceOnlyMessageChunks() {
         let notification = SessionUpdateNotification(
             sessionId: "sess-1",
             update: SessionUpdatePayload(
                 sessionUpdate: "agent_message_chunk",
-                content: ACPContentBlock(type: "text", text: "   "),
+                content: ACPContentBlock(type: "text", text: " "),
+                tool: nil,
+                title: nil,
+                status: nil,
+                toolCallId: nil,
+                result: nil
+            )
+        )
+
+        XCTAssertEqual(
+            ACPStreamParser.streamEvents(from: notification),
+            [.messageChunk(" ")]
+        )
+    }
+
+    func testStreamEventsSkipsTrulyEmptyContentBlockChunks() {
+        let notification = SessionUpdateNotification(
+            sessionId: "sess-1",
+            update: SessionUpdatePayload(
+                sessionUpdate: "agent_message_chunk",
+                content: ACPContentBlock(type: "text", text: ""),
                 tool: nil,
                 title: nil,
                 status: nil,
@@ -200,6 +220,27 @@ final class ACPStreamParserTests: XCTestCase {
         )
 
         XCTAssertEqual(ACPStreamParser.streamEvents(from: notification), [])
+    }
+
+    func testResolvedChunkTextPreservesLeadingSpacesInContentBlocks() {
+        let notification = SessionUpdateNotification(
+            sessionId: "sess-1",
+            update: SessionUpdatePayload(
+                sessionUpdate: "agent_message_chunk",
+                content: ACPContentBlock(type: "text", text: " world"),
+                tool: nil,
+                title: nil,
+                status: nil,
+                toolCallId: nil,
+                result: nil
+            )
+        )
+
+        XCTAssertEqual(notification.update.resolvedChunkText, " world")
+        XCTAssertEqual(
+            ACPStreamParser.streamEvents(from: notification),
+            [.messageChunk(" world")]
+        )
     }
 
     func testStreamEventsMapsAgentThoughtChunk() {

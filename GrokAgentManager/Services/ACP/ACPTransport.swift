@@ -145,7 +145,7 @@ final class ACPTransport: SessionTransport {
         try await ensureConnected()
 
         guard let client, let sessionId = grokSessionId else {
-            throw SessionCoordinatorError.noActiveSession
+            throw SessionCoordinatorError.grokSessionNotAttached
         }
 
         let promptResult = try await client.sendPrompt(sessionId: sessionId, text: text)

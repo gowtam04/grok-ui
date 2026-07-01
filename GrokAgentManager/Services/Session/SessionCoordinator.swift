@@ -42,9 +42,16 @@ final class SessionCoordinator {
         eventTask?.cancel()
     }
 
+    var isTransportAttached: Bool {
+        transport.grokSessionId != nil
+    }
+
     func ensureSessionLoaded(sessionID: UUID) async throws {
         if activeSession?.id == sessionID {
-            if !chatViewModel.isStreaming {
+            if !isTransportAttached {
+                try await ensureTransportAttached()
+            }
+            if shouldSyncViewModelMessagesFromSession() {
                 syncViewModelMessagesFromSession()
             }
             return
@@ -243,6 +250,7 @@ final class SessionCoordinator {
         turnDidCompleteBeforeWait = false
 
         do {
+            try await ensureTransportAttached()
             try await transport.sendPrompt(text)
             captureGrokSessionId(from: transport, into: session)
             await waitForTurnCompletion()
@@ -250,6 +258,9 @@ final class SessionCoordinator {
             if debugLogging {
                 print("[SessionCoordinator] sendPrompt failed: \(error)")
                 DebugLog.write("sendPrompt failed: \(error)")
+            }
+            if shouldRollbackEmptyPendingTurn(for: error) {
+                rollbackEmptyPendingTurnIfNeeded()
             }
             let message = UserFacingErrorMapper.message(for: error)
             finishStreamingWithError(message: message)
@@ -264,6 +275,100 @@ final class SessionCoordinator {
                 "assistant=\(chatViewModel.messages.last?.content.count ?? 0) chars"
             )
         }
+    }
+
+    func ensureTransportAttached() async throws {
+        guard let session = activeSession, let cwd else {
+            throw SessionCoordinatorError.noActiveSession
+        }
+
+        if isTransportAttached {
+            return
+        }
+
+        try await transport.connect()
+
+        let attachmentResult = await SessionRuntime.attach(
+            to: session,
+            cwd: cwd,
+            transport: transport
+        )
+
+        switch attachmentResult {
+        case .attached:
+            chatViewModel.clearResumeFailure()
+            try? sessionStore.save()
+        case .resumeFailed(let message):
+            chatViewModel.showResumeFailure(message: message)
+            throw SessionCoordinatorError.grokSessionNotAttached
+        }
+    }
+
+    private func shouldRollbackEmptyPendingTurn(for error: Error) -> Bool {
+        guard let coordinatorError = error as? SessionCoordinatorError else {
+            return false
+        }
+        switch coordinatorError {
+        case .grokSessionNotAttached, .noActiveSession:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func rollbackEmptyPendingTurnIfNeeded() {
+        guard let assistantMessage = streamingAssistantMessage,
+              assistantMessage.content.isEmpty,
+              let session = activeSession else {
+            return
+        }
+
+        let userMessage = session.sortedMessages.last(where: {
+            $0.role == .user && $0.turnIndex == assistantMessage.turnIndex
+        })
+
+        sessionStore.deleteMessage(assistantMessage, from: session)
+
+        if let userMessage {
+            sessionStore.deleteMessage(userMessage, from: session)
+        }
+
+        streamingAssistantMessage = nil
+
+        if let lastIndex = chatViewModel.messages.indices.last,
+           chatViewModel.messages[lastIndex].role == .assistant,
+           chatViewModel.messages[lastIndex].content.isEmpty {
+            chatViewModel.messages.removeLast()
+        }
+
+        if let lastIndex = chatViewModel.messages.indices.last,
+           chatViewModel.messages[lastIndex].role == .user,
+           userMessage != nil {
+            chatViewModel.messages.removeLast()
+        }
+
+        try? sessionStore.save()
+    }
+
+    private func shouldSyncViewModelMessagesFromSession() -> Bool {
+        guard !chatViewModel.isStreaming else { return false }
+        guard let session = activeSession else { return false }
+
+        if chatViewModel.messages.isEmpty {
+            return !session.sortedMessages.isEmpty
+        }
+
+        let persisted = session.sortedMessages
+        guard persisted.count == chatViewModel.messages.count else {
+            return persisted.count > chatViewModel.messages.count
+        }
+
+        let viewModelAssistantLength = chatViewModel.messages.last(where: { $0.role == .assistant })?
+            .content.count ?? 0
+        let persistedAssistantLength = persisted.last(where: { $0.role == .assistant })?
+            .content.count ?? 0
+
+        return persistedAssistantLength > viewModelAssistantLength
     }
 
     private func syncViewModelMessagesFromSession() {

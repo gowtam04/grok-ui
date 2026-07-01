@@ -4,8 +4,15 @@ struct AgentsGridView: View {
     @Environment(AppState.self) private var appState
     @Environment(AgentStore.self) private var agentStore
     @Environment(SettingsStore.self) private var settingsStore
-    @Environment(SessionCoordinator.self) private var sessionCoordinator
-    @Environment(ChatViewModel.self) private var chatViewModel
+    @Environment(AppRuntimeCoordinator.self) private var runtimeCoordinator
+
+    private var sessionCoordinator: SessionCoordinator {
+        runtimeCoordinator.sessionDependencies.sessionCoordinator
+    }
+
+    private var chatViewModel: ChatViewModel {
+        runtimeCoordinator.sessionDependencies.chatViewModel
+    }
 
     @State private var viewModel: AgentsViewModel?
 

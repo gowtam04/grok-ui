@@ -9,6 +9,8 @@ final class ChatViewModel {
     var inputText = ""
     var messages: [ChatMessageItem] = []
     var isStreaming = false
+    /// Bumped on each streamed chunk so SwiftUI reliably redraws message content.
+    var streamRevision = 0
     var cwd: URL?
 
     private let grokAvailable: Bool
@@ -173,7 +175,10 @@ final class ChatViewModel {
               messages[lastIndex].role == .assistant else {
             return
         }
-        messages[lastIndex].content += chunk
+        var updated = messages[lastIndex]
+        updated.content += chunk
+        messages[lastIndex] = updated
+        streamRevision += 1
     }
 
     func showError(from error: Error) {
@@ -207,7 +212,10 @@ final class ChatViewModel {
         isStreaming = false
         if let lastIndex = messages.indices.last,
            messages[lastIndex].role == .assistant {
-            messages[lastIndex].isStreaming = false
+            var updated = messages[lastIndex]
+            updated.isStreaming = false
+            messages[lastIndex] = updated
+            streamRevision += 1
         }
     }
 
