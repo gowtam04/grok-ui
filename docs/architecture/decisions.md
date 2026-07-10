@@ -1,139 +1,187 @@
-# Architecture Decision Records
+# Decisions (ADRs)
 
-Budget Tier: hobby
-
----
-
-## ADR-001: SwiftUI + @Observable over TCA/Combine
-
-**Context:** Greenfield macOS app; solo developer persona; PM mode handoff to `/build-orchestrator`.
-
-**Options:**
-| Option | Pros | Cons |
-|--------|------|------|
-| SwiftUI + `@Observable` | Minimal boilerplate, Apple-native, fast to ship | Less structured than TCA for complex flows |
-| TCA (The Composable Architecture) | Excellent testability, explicit effects | Heavy dependency, steeper learning curve |
-| AppKit + MVVM | Mature macOS patterns | Conflicts with SwiftUI requirements |
-
-**Decision:** SwiftUI with `@Observable` view models and coordinator services.
-
-**Consequences:** Accept that complex session state lives in `SessionCoordinator` rather than a global store. Revisit TCA only if session/orchestration complexity exceeds ~500 lines in one type.
+Mode: PM · Budget: hobby/prototype · Topology: modular monolith
 
 ---
 
-## ADR-002: SwiftData for session persistence
+## ADR-001: Modular monolith with local SPM packages
 
-**Context:** Requirements need locally persisted, resumable sessions with message history. User selected SwiftData in architecture interview.
+**Context:** Greenfield macOS app with distinct domains (process bridge, persistence, agents, UI). `/build-orchestrator` needs clear file ownership.
 
 **Options:**
+
 | Option | Pros | Cons |
 |--------|------|------|
-| SwiftData | Native ORM, relationships, queries | macOS 14+ only; migration tooling immature |
-| JSON files per session | Trivial to debug | No query/index; manual relationship management |
-| Grok-native only | Minimal app storage | No offline chat history in app UI without grok running |
+| Single-target folders | Fastest scaffold | Weak boundaries; agents collide on files |
+| **SPM packages + one app** | Testable units, clear deps | Slightly more Package.swift setup |
+| Multi-process / XPC helper | Isolation | Overkill for v1 |
 
-**Decision:** SwiftData in `~/Library/Application Support/GrokAgentManager/default.store`.
+**Decision:** Single Xcode macOS app target depending on local packages `GrokDomain`, `GrokBridge`, `GrokStorage`, `GrokAgentFiles`.
 
-**Consequences:** Store `grokSessionId` on `ChatSession` for ACP `session/load`. Mirror streamed content into SwiftData for fast UI render; grok remains source of truth for tool rewind/compaction.
+**Consequences:** Implementation phases can own packages independently. App target owns only SwiftUI + composition. No microservices or XPC in v1.
 
 ---
 
-## ADR-003: Resume via ACP `session/load`
+## ADR-002: All network/auth via local `grok` binary
 
-**Context:** Requirements need session resume after relaunch. User selected `session/load` over replay.
+**Context:** Requirements forbid API keys and direct xAI calls. Auth is Grok OAuth via CLI.
 
-**Options:**
-| Option | Pros | Cons |
-|--------|------|------|
-| `session/load` | Official grok path; preserves tool state, plan, rewind | Requires grok session files intact |
-| Replay history | Works if grok files deleted | Expensive; loses tool/plan state |
-| Hybrid | Resilient | More code paths |
+**Decision:** App only spawns `grok` and reads `~/.grok/auth.json` for status. No URLSession calls to xAI.
 
-**Decision:** Primary resume via `session/load` using stored `grokSessionId`. On load failure, show error with "Start fresh session" — no silent replay in v1.
-
-**Consequences:** App must capture and persist `sessionId` from `session/new` or `session/load` response. Deleting `~/.grok/sessions/` breaks resume (expected).
+**Consequences:** GUI must resolve binary without shell PATH. Login UX is “run CLI + wait.” Version skew with grok is a real risk — pin compatibility notes in Settings (show `grok --version`).
 
 ---
 
-## ADR-004: Custom ACPClient over Swift ACP SDK
+## ADR-003: ACP stdio primary; streaming-json fallback
 
-**Context:** Requirements explicitly state "no Swift SDK — write a thin ACPClient." No official Swift ACP package in grok docs.
+**Context:** Requirements define Tier 1 (headless) and Tier 2 (ACP). v1 ships ACP as primary.
 
-**Options:**
-| Option | Pros | Cons |
-|--------|------|------|
-| Custom `ACPClient` | Full control; matches grok JSON-RPC quirks | Must maintain protocol parsing |
-| Kotlin/Java bridge | Reuse kotlin-sdk | Absurd for macOS Swift app |
-| Shell out to Node/Python SDK | Faster prototype | Extra runtime dependency |
+**Decision:**
 
-**Decision:** Custom `ACPClient` using `Process` + `FileHandle` line reader + `Codable` message types.
+- Default: `grok agent stdio` long-lived process + JSON-RPC.  
+- Fallback: `grok -p "<prompt>" --output-format streaming-json` when ACP init fails or Settings “Use ACP stdio” is off.  
+- Both produce the same domain `StreamEvent` enum for the UI.
 
-**Consequences:** Unit-test message serialization/parsing against fixtures from grok docs. Permission handling implemented incrementally when auto-approve is off.
+**Consequences:** Thin adapter layer in `GrokBridge`. Product phases can build UI against fallback first, then swap transport.
 
 ---
 
-## ADR-005: Headless streaming-json as fallback transport
+## ADR-004: Custom thin Swift ACP client (no third-party ACP SDK)
 
-**Context:** Product build order starts with `grok -p` + streaming-json; ACP is target. ACP init may fail on older grok versions.
+**Context:** Requirements explicitly prefer a thin `ACPClient` in Swift.
 
-**Options:**
-| Option | Pros | Cons |
-|--------|------|------|
-| ACP only | Simpler codebase | Blocks v1 if ACP regresses |
-| Headless only | Simpler | No tool/thinking/plan panel data |
-| Dual transport behind protocol | Meets build order + resilience | Two parsers to maintain |
+**Decision:** Implement JSON-RPC 2.0 framing over newline-delimited JSON on stdin/stdout inside `GrokBridge`. Support methods/notifications needed for v1 only: `initialize`, `session/new`, `session/prompt`, `session/update` (notification), optional cancel if available.
 
-**Decision:** `SessionTransport` protocol with `ACPTransport` (primary) and `HeadlessTransport` (fallback). Settings toggle `useACP` defaults to `true`.
-
-**Consequences:** Activity panel shows limited data in headless mode (thought chunks from streaming-json `type: "thought"`; no structured tool_call events). UI shows "Limited mode" badge when on fallback.
+**Consequences:** Smaller dependency surface. Must track grok ACP changes manually. Keep protocol types in one file set for easy updates.
 
 ---
 
-## ADR-006: Agent files on disk, inventory via grok inspect
+## ADR-005: JSON file session persistence
 
-**Context:** Agents live as `~/.grok/agents/*.md`. Requirements use `grok inspect --json` as authoritative inventory.
+**Context:** Sessions must survive relaunch. Hobby tier — avoid Core Data/SwiftData complexity.
 
-**Options:**
-| Option | Pros | Cons |
-|--------|------|------|
-| File-only (scan directory) | No subprocess | Misses built-in/plugin agents |
-| inspect-only | Complete inventory | Read-only for built-ins; subprocess cost |
-| Both (inspect + file write) | CRUD + complete list | Two sources to reconcile |
+**Decision:** Store under:
 
-**Decision:** **Write** user agents directly to `~/.grok/agents/<name>.md`. **Read** full inventory via `GrokInspectService` (`grok inspect --json`, parse `agents` array). After CRUD, re-run inspect to refresh.
+```
+~/Library/Application Support/GrokAgentManager/
+  preferences are UserDefaults (not here)
+  sessions/
+    index.json          # lightweight list metadata
+    {sessionId}.json    # full session document
+  logs/                 # optional debug logs when enabled
+```
 
-**Consequences:** `AgentStore` does not maintain its own agent index file. Project-scoped agents appear when inspect runs with session `cwd`.
-
----
-
-## ADR-007: Non-sandboxed local distribution
-
-**Context:** Requirements exclude Mac App Store. Budget is hobby ($0). User undecided on DMG.
-
-**Options:**
-| Option | Pros | Cons |
-|--------|------|------|
-| Unsigned local Xcode run | Zero friction for developer | Gatekeeper warnings if copied |
-| Developer ID signed + notarized DMG | Shareable | Requires Apple dev account ($99/yr) |
-| Homebrew cask | Easy updates | Packaging overhead |
-
-**Decision:** v1 targets **unsigned local Xcode build**. Architecture leaves `CODE_SIGN_IDENTITY` optional; no sandbox entitlements.
-
-**Consequences:** App can spawn subprocesses, read `~/.grok/`, write agent files without entitlement workarounds. Hardened Runtime disabled for dev builds.
+**Consequences:** Easy to inspect and fix. No multi-process locking beyond atomic writes. Large transcripts grow files — acceptable for v1; truncate tool results in storage if needed later.
 
 ---
 
-## ADR-008: Auto-approve via grok CLI flag
+## ADR-006: Resume = app history + fresh grok process
 
-**Context:** Default tool behavior should match grok CLI (auto-approve on). Setting allows requiring approval.
+**Context:** Requirements leave resume strategy as architecture decision.
+
+**Options:** grok `--resume` / session ID; replay N messages; app-native history only.
+
+**Decision:** On resume:
+
+1. Load session JSON (messages + metadata).  
+2. Show full UI history.  
+3. Spawn new `grok agent stdio` and `session/new` with same `cwd`, agent, model.  
+4. Do **not** replay prior turns into the model in v1.  
+5. Store grok session id if returned (for future v1.1 resume) but do not depend on it.
+
+**Consequences:** Agent does not “remember” prior turns after relaunch unless user pastes context. Simple, reliable, matches app-native session scope. Document in UI with subtle session badge “History restored · new agent context” if needed (nice-to-have).
+
+---
+
+## ADR-007: One active child process at a time
+
+**Context:** Requirements: one active grok process per app; switching sidebar sessions terminates/backgrounds previous.
+
+**Decision:** `SessionRuntime` holds at most one live `GrokProcessHandle`. Switching sessions: stop current process, load other session, start on demand when user sends a message (or immediately on select if desired — prefer **lazy start on first send** for draft/idle resumes to save resources).
+
+**Consequences:** No concurrent multi-session streaming. Simpler lifecycle and less CPU/RAM.
+
+---
+
+## ADR-008: Agent lock and cwd lock after first prompt
+
+**Context:** Open questions #2 and chat business rules.
+
+**Decision:** After first successful prompt in a session, `cwd` and `agentProfile` are immutable. UI disables controls; user starts a new session to change. Draft sessions may still edit both.
+
+**Consequences:** Aligns with grok session semantics; avoids mid-stream context corruption.
+
+---
+
+## ADR-009: Agent inventory via `grok inspect --json` + filesystem for CRUD
+
+**Context:** List sources: user, project, built-in.
+
+**Decision:**
+
+- **Read inventory:** `grok inspect --json` with session cwd when available.  
+- **CRUD user agents:** direct filesystem R/W on `~/.grok/agents/<name>.md`.  
+- **Project agents:** discover via inspect and/or `<cwd>/.grok/agents/`; read-only.  
+- **Built-in:** inspect only; read-only.
+
+**Consequences:** After save/delete, re-run inspect (or merge local file list) to refresh UI. Cache last successful inspect for offline failure UI.
+
+---
+
+## ADR-010: Settings in UserDefaults; secrets never in app storage
+
+**Context:** Preferences vs credentials.
+
+**Decision:** Store path, default cwd, model, toggles, setup-complete flag in `UserDefaults` suite `com.xai.GrokAgentManager` (or reverse-DNS chosen at scaffold). Never store tokens; only read auth presence from `~/.grok/auth.json` / CLI checks.
+
+**Consequences:** Settings are machine-local and easy to reset. Auth remains grok-owned.
+
+---
+
+## ADR-011: macOS 14+, SwiftUI-only UI kit
+
+**Context:** Open question #4 default; modern NavigationSplitView / Observation.
+
+**Decision:** Deployment target macOS 14. Use `@Observable` view models where practical. No third-party UI frameworks. Markdown via system APIs unless rendering proves insufficient (revisit ADR).
+
+**Consequences:** Drops older macOS. Faster UI development for hobby v1.
+
+---
+
+## ADR-012: Hobby deployment — local build only
+
+**Context:** Budget tier hobby; requirements defer distribution.
+
+**Decision:** No CI requirement for v1, no notarization pipeline in architecture. Optional future: GitHub Actions macos-14 for `xcodebuild test`. Cost target **$0/month**.
+
+**Consequences:** Users build from Xcode. Document open steps in README during implementation (build-orchestrator phase).
+
+---
+
+## ADR-013: XcodeGen for the Xcode project
+
+**Context:** Need a reproducible macOS app project that links four local SPM packages. Hand-edited `.pbxproj` merges poorly and is hard for `/build-orchestrator` agents. User has XcodeGen installed and wants it as the standard.
 
 **Options:**
+
 | Option | Pros | Cons |
 |--------|------|------|
-| `--always-approve` on `grok agent stdio` spawn | Simple; matches grok | Global per process |
-| ACP permission UI only | Fine-grained | Complex; must handle permission RPCs |
-| Both | Flexible | Two code paths |
+| Hand-made `.xcodeproj` | No extra tool | Painful merges; agents break pbxproj easily |
+| Pure SPM executable | Simple for CLI | Weak fit for polished SwiftUI macOS app lifecycle |
+| **XcodeGen + `project.yml`** | Declarative, regenerate anytime, agent-friendly | Requires XcodeGen on the machine |
 
-**Decision:** Pass `--always-approve` to `grok agent stdio` when `AppSettings.autoApproveTools == true` (default). When false, omit flag and implement `ACPPermissionHandler` to respond to grok permission requests (Phase 6).
+**Decision:** **XcodeGen is required.** `project.yml` is the source of truth. Builders run `xcodegen generate` to produce `GrokAgentManager.xcodeproj`. Do not hand-edit the pbxproj.
 
-**Consequences:** Permission UI is v1 scope only when user disables auto-approve. Default path requires no permission handling.
+**Consequences:** Phase 0 owns `project.yml`. README documents `xcodegen generate`. Adding new source roots or targets means editing yaml then regenerating. Local packages remain standard SPM `Package.swift` trees under `Packages/`.
+
+---
+
+## Adopted product open-question defaults
+
+| # | Decision |
+|---|----------|
+| 1 | Show user + project + built-in agents; project/built-in read-only |
+| 2 | Agent locked after first message |
+| 3 | App-native sessions only (no `grok sessions list` in v1) |
+| 4 | macOS 14+ |
+| 5 | Subagent tool calls appear in activity log with parent/child badge |

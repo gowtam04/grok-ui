@@ -1,252 +1,297 @@
 # Data Model
 
-Persistence split:
+Mode: PM · Persistence: JSON files + UserDefaults · No remote DB
 
-- **SwiftData** — app session index, message history, activity events (UI-fast reads).
-- **Filesystem** — `~/.grok/agents/*.md` (agent profiles, CRUD via `AgentStore`).
-- **Grok-owned** — `~/.grok/sessions/<encoded-cwd>/<sessionId>/` (authoritative for `session/load`).
-
-Store location: `~/Library/Application Support/GrokAgentManager/default.store`
-
----
-
-## Entity Relationship Diagram
+## Textual ERD
 
 ```
-┌─────────────────┐       1:N        ┌─────────────────┐
-│   ChatSession   │─────────────────▶│   ChatMessage   │
-│                 │                    │                 │
-│ id (UUID)       │       1:N        ┌─────────────────┐
-│ grokSessionId   │─────────────────▶│  ToolCallEvent  │
-│ title           │                    │                 │
-│ cwdPath         │       1:N        ┌─────────────────┐
-│ agentName?      │─────────────────▶│   PlanEntry     │
-│ modelId         │                    │                 │
-│ state           │                    └─────────────────┘
-│ createdAt       │
-│ updatedAt       │
-│ isAgentLocked   │
-└─────────────────┘
-
-┌─────────────────┐
-│  AgentProfile   │  (in-memory / inspect JSON — NOT SwiftData in v1)
-│  name           │
-│  description    │
-│  model          │
-│  source         │
-│  filePath?      │
-└─────────────────┘
-
-┌─────────────────┐
-│   AppSettings   │  (UserDefaults — not SwiftData)
-│  grokPath       │
-│  defaultCwd     │
-│  defaultModel   │
-│  autoApprove    │
-│  useACP         │
-│  hasCompletedSetup │
-└─────────────────┘
+AppSettings (1) ──────────────────────────────┐
+AuthSnapshot (1, ephemeral)                     │
+                                                │ defaults for
+AgentProfile (*) ◄── selected by ── Session (*) │
+                      │                         │
+                      │ has many                │
+                      ▼                         │
+                   Message (*)                  │
+                      │                         │
+                      │ optional turn artifacts │
+                      ▼                         │
+         ToolCallRecord (*)  PlanSnapshot (?)   │
+         ThoughtBuffer (?)                      │
+                                                │
+SessionIndex (1) ── lists ── Session metadata ──┘
 ```
 
----
-
-## SwiftData Entities
-
-### `ChatSession`
-
-| Field | Type | Constraints | Notes |
-|-------|------|-------------|-------|
-| `id` | `UUID` | PK, unique | App-generated |
-| `grokSessionId` | `String?` | Unique when set | From ACP `session/new` or `session/load` |
-| `title` | `String` | Non-empty default "New Session" | Auto-set from first user message (prefix 60 chars) |
-| `cwdPath` | `String` | Must exist at creation | Immutable after `isAgentLocked` |
-| `agentName` | `String?` | — | Immutable after `isAgentLocked` |
-| `modelId` | `String` | Default `grok-build` | Set at session creation |
-| `runtimeState` | `SessionRuntimeState` | enum raw value | `draft`, `active`, `streaming`, `idle`, `error`, `archived` |
-| `isAgentLocked` | `Bool` | Default `false` | Set `true` after first prompt sent |
-| `lastError` | `String?` | — | User-facing error summary |
-| `createdAt` | `Date` | — | |
-| `updatedAt` | `Date` | Indexed | Sidebar sort key |
-| `messages` | `[ChatMessage]` | Cascade delete | Relationship |
-| `toolEvents` | `[ToolCallEvent]` | Cascade delete | Per-turn activity |
-| `planEntries` | `[PlanEntry]` | Cascade delete | Latest plan snapshot |
-
-**Lifecycle:**
-- Created on "New Session" in `draft` state.
-- After first `session/new`/`session/load` → `active`.
-- During prompt → `streaming`; on turn complete → `idle`.
-- Process crash → `error`. User dismisses → `archived` or deleted.
-
-**Queries:**
-- `FetchDescriptor<ChatSession>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])` for sidebar.
+All durable entities are local. No multi-user ownership fields.
 
 ---
 
-### `ChatMessage`
+## Enumerations
 
-| Field | Type | Constraints | Notes |
-|-------|------|-------------|-------|
-| `id` | `UUID` | PK | |
-| `session` | `ChatSession` | FK | Inverse of `messages` |
-| `role` | `MessageRole` | `user` \| `assistant` \| `system` | |
-| `content` | `String` | — | Full assembled text (chunks concatenated) |
-| `isStreaming` | `Bool` | Default `false` | `true` while chunks arrive |
-| `createdAt` | `Date` | — | |
-| `turnIndex` | `Int` | — | Groups messages in same prompt/response turn |
+### `SessionStatus`
 
-**Rules:**
-- One `assistant` message per turn with `isStreaming=true` during response; flip to `false` on turn end.
-- User messages appended before `session/prompt` send.
+| Value | Meaning |
+|-------|---------|
+| `draft` | Created in UI; no prompt sent; cwd/agent still editable |
+| `active` | grok process running (or ready); accepting prompts |
+| `streaming` | Turn in progress |
+| `idle` | Turn complete; ready for next prompt |
+| `error` | Process crash / auth / unrecoverable RPC |
+| `archived` | Closed; process terminated; persisted only |
 
----
+### `MessageRole`
 
-### `ToolCallEvent`
+`user` | `assistant` | `system` (system reserved; not user-facing in v1)
 
-| Field | Type | Constraints | Notes |
-|-------|------|-------------|-------|
-| `id` | `UUID` | PK | |
-| `session` | `ChatSession` | FK | |
-| `grokToolCallId` | `String?` | — | For matching `tool_call_update` |
-| `toolName` | `String` | — | From `update.tool` |
-| `title` | `String?` | — | Display title if provided |
-| `status` | `ToolCallStatus` | `pending`, `running`, `completed`, `error` | |
-| `inputSummary` | `String?` | — | Truncated JSON args |
-| `outputSummary` | `String?` | — | Truncated result |
-| `isSubagent` | `Bool` | Default `false` | From update metadata if present |
-| `startedAt` | `Date` | — | |
-| `completedAt` | `Date?` | — | |
-| `turnIndex` | `Int` | — | Scoped to current turn |
+### `ToolCallStatus`
 
----
+`pending` | `running` | `complete` | `error`
 
-### `PlanEntry`
+### `PlanItemStatus`
 
-| Field | Type | Constraints | Notes |
-|-------|------|-------------|-------|
-| `id` | `UUID` | PK | |
-| `session` | `ChatSession` | FK | |
-| `content` | `String` | — | Plan item text |
-| `status` | `PlanItemStatus` | `pending`, `in_progress`, `completed`, `cancelled` | From grok plan event |
-| `sortOrder` | `Int` | — | Preserve plan order |
-| `turnIndex` | `Int` | — | Replace plan entries each new `plan` event for turn |
+`pending` | `in_progress` | `completed` | `cancelled`
 
-**Rule:** On incoming `plan` event, delete existing `PlanEntry` rows for current `turnIndex`, insert fresh set.
+### `AgentSource`
+
+`user` | `project` | `builtIn`
+
+### `AuthStatus`
+
+`checking` | `authenticated` | `notAuthenticated` | `error`
+
+### `TransportKind`
+
+`acp` | `streamingJson`
 
 ---
 
-## Enums
+## Entities
 
-```swift
-enum MessageRole: String, Codable { case user, assistant, system }
-enum SessionRuntimeState: String, Codable { case draft, active, streaming, idle, error, archived }
-enum ToolCallStatus: String, Codable { case pending, running, completed, error }
-enum PlanItemStatus: String, Codable { case pending, in_progress, completed, cancelled }
-enum AgentSource: String, Codable { case user, project, builtin, plugin }
-```
+### `Session`
 
----
-
-## In-Memory / Codable Models (not SwiftData)
-
-### `AgentProfile` (from inspect + file editor)
+Primary conversation unit (app-native).
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `name` | `String` | Unique key for `_meta.agentProfile` |
-| `description` | `String?` | |
-| `model` | `String?` | |
-| `source` | `AgentSource` | From inspect `source.type` |
-| `filePath` | `URL?` | Set for user/project agents |
-| `isEditable` | `Bool` | `true` only for `source == .user` |
+| `id` | `UUID` | App-generated primary key |
+| `grokSessionId` | `String?` | If ACP returns one; stored for future, not required for resume |
+| `title` | `String` | Editable; default from first prompt truncated (~48 chars) or `"New Session"` |
+| `cwd` | `String` | Absolute path; immutable after first prompt |
+| `agentName` | `String?` | Agent profile name; immutable after first prompt |
+| `model` | `String?` | Model id if set |
+| `transport` | `TransportKind` | Last successful transport |
+| `status` | `SessionStatus` | Runtime may override on load (`archived`/`idle`/`draft`) |
+| `messages` | `[Message]` | Ordered transcript |
+| `toolCalls` | `[ToolCallRecord]` | Latest turn + optional history; v1 may keep last turn only for panel |
+| `thoughtText` | `String` | Latest turn thinking buffer (panel); optional history omit |
+| `plan` | `PlanSnapshot?` | Latest plan checklist |
+| `createdAt` | `Date` | ISO-8601 in JSON |
+| `updatedAt` | `Date` | Bumped on every persist |
+| `hasSentFirstPrompt` | `Bool` | Locks cwd/agent |
 
-### `InspectResponse` (Codable, subset of `grok inspect --json`)
+**Uniqueness:** `id` unique.  
+**Validation:** `cwd` non-empty absolute path when leaving draft with intent to chat; title non-empty after trim on rename.
 
-```swift
-struct InspectResponse: Decodable {
-    let grokVersion: String
-    let agents: [InspectAgent]
-    // skills, mcpServers omitted in v1 unless needed
-}
-struct InspectAgent: Decodable {
-    let name: String
-    let description: String?
-    let source: InspectAgentSource
-}
-struct InspectAgentSource: Decodable {
-    let type: String  // "builtin" | "user" | "project" | "plugin"
-    let path: String?
-}
-```
+**Lifecycle:**
 
-### `StreamEvent` (integration layer → UI)
-
-```swift
-enum StreamEvent {
-    case messageChunk(String)
-    case thoughtChunk(String)
-    case toolCall(ToolCallPayload)
-    case toolCallUpdate(ToolCallUpdatePayload)
-    case plan([PlanPayload])
-    case turnComplete(stopReason: String?)
-    case error(GrokIntegrationError)
-}
-```
-
-### `AgentFileDocument` (editor state)
-
-| Field | Type |
-|-------|------|
-| `name` | `String` |
-| `description` | `String?` |
-| `model` | `String?` |
-| `tools` | `String?` |
-| `disallowedTools` | `String?` |
-| `rawFrontmatter` | `[String: String]` | Extra keys |
-| `promptBody` | `String` |
+1. Create → `draft`, empty messages.  
+2. First prompt success → `hasSentFirstPrompt = true`, status cycles `streaming` → `idle`.  
+3. Error → `error` with recoverable flag in UI state (not necessarily persisted enum detail).  
+4. Delete → remove `{id}.json` and index entry.
 
 ---
 
-## Agent File Format (filesystem)
+### `Message`
 
-Path: `~/.grok/agents/<name>.md`
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | `UUID` | |
+| `role` | `MessageRole` | |
+| `content` | `String` | Full text; assistant may grow while streaming |
+| `createdAt` | `Date` | |
+| `isStreaming` | `Bool` | Runtime only; persist as `false` |
+
+---
+
+### `ToolCallRecord`
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | `String` | From ACP tool call id if present; else generated |
+| `name` | `String` | Tool name |
+| `status` | `ToolCallStatus` | |
+| `argumentsSummary` | `String?` | Truncated JSON/text for UI |
+| `resultSummary` | `String?` | Truncated |
+| `isSubagent` | `Bool` | Parent/child badge |
+| `parentToolCallId` | `String?` | If known |
+| `startedAt` | `Date?` | |
+| `updatedAt` | `Date?` | |
+| `durationMs` | `Int?` | Computed when complete |
+
+---
+
+### `PlanSnapshot` / `PlanItem`
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `items` | `[PlanItem]` | Replaces whole plan on each `plan` event |
+| `PlanItem.id` | `String` | Stable if provided by event; else index-based |
+| `PlanItem.content` | `String` | |
+| `PlanItem.status` | `PlanItemStatus` | |
+
+---
+
+### `AgentProfile`
+
+Business view of an agent (inventory + editor).
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `name` | `String` | Identifier for `_meta.agentProfile` / `--agent` |
+| `description` | `String?` | |
+| `model` | `String?` | |
+| `tools` | `String?` | Pass-through frontmatter |
+| `disallowedTools` | `String?` | |
+| `extraFrontmatter` | `[String: String]` or YAML map | Unknown keys preserved |
+| `promptBody` | `String` | Markdown below frontmatter |
+| `source` | `AgentSource` | |
+| `filePath` | `String?` | Absolute path for user/project files |
+| `isEditable` | `Bool` | `source == user` |
+| `parseError` | `String?` | Invalid file badge |
+
+**File format (user agents):** `~/.grok/agents/<name>.md`
 
 ```markdown
 ---
 name: my-agent
-description: Optional
+description: ...
 model: grok-build
-tools: Read,Grep
-disallowedTools: Shell
 ---
 
-System prompt body here.
+System prompt body...
 ```
 
-**Validation (AgentValidator):**
-- `name` matches `^[a-zA-Z0-9][a-zA-Z0-9_-]*$`
-- Valid YAML frontmatter delimited by `---`
-- File path does not already exist on create
+**Validation (save):**
+
+1. `name` non-empty, no `/`, no leading `.`  
+2. Unique among user agents on create/rename  
+3. YAML frontmatter parses  
+4. Frontmatter block required; body may be empty  
 
 ---
 
-## Auth State (in-memory, not persisted by app)
+### `AppSettings` (UserDefaults)
 
-```swift
-enum AuthState: Equatable {
-    case unknown
-    case checking
-    case authenticated(grokVersion: String)
-    case notAuthenticated
-    case error(String)
+| Key | Type | Default |
+|-----|------|---------|
+| `grokBinaryPath` | `String?` | nil → auto-detect |
+| `defaultCwd` | `String` | `~/Projects` if exists else home |
+| `defaultModel` | `String?` | nil |
+| `defaultAgentName` | `String?` | nil |
+| `autoApproveTools` | `Bool` | `true` |
+| `useAcpStdio` | `Bool` | `true` |
+| `debugLogging` | `Bool` | `false` |
+| `setupCompleted` | `Bool` | `false` |
+| `lastFolderPickerPath` | `String?` | |
+
+---
+
+### `AuthSnapshot` (runtime, not long-term secrets)
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `status` | `AuthStatus` | |
+| `detailMessage` | `String?` | Error text |
+| `checkedAt` | `Date` | |
+| `usernameOrHint` | `String?` | Only if safely available from inspect/auth file metadata — never token |
+
+Auth file read (presence only): `~/.grok/auth.json` — parse structure for “looks valid” without logging contents.
+
+---
+
+## On-Disk Session Schema
+
+### `sessions/index.json`
+
+```json
+{
+  "version": 1,
+  "sessions": [
+    {
+      "id": "UUID",
+      "title": "Fix auth flow",
+      "cwd": "/Users/me/Projects/app",
+      "agentName": "code-review",
+      "updatedAt": "2026-07-10T12:00:00Z",
+      "createdAt": "2026-07-10T11:00:00Z"
+    }
+  ]
 }
 ```
 
-Derived from `GrokAuthService.check()` — reads `~/.grok/auth.json` existence + runs `grok models` or `grok inspect --json` with configured path.
+Sorted in UI by `updatedAt` descending. Index is rebuildable by scanning `sessions/*.json` if corrupt.
+
+### `sessions/{id}.json`
+
+```json
+{
+  "version": 1,
+  "id": "UUID",
+  "grokSessionId": null,
+  "title": "Fix auth flow",
+  "cwd": "/Users/me/Projects/app",
+  "agentName": "code-review",
+  "model": "grok-build",
+  "transport": "acp",
+  "status": "idle",
+  "hasSentFirstPrompt": true,
+  "createdAt": "...",
+  "updatedAt": "...",
+  "messages": [
+    { "id": "UUID", "role": "user", "content": "...", "createdAt": "..." },
+    { "id": "UUID", "role": "assistant", "content": "...", "createdAt": "..." }
+  ],
+  "toolCalls": [],
+  "thoughtText": "",
+  "plan": { "items": [] }
+}
+```
+
+**Write strategy:** Atomic write (temp file + rename). Debounce 300–500ms during streaming; flush immediately on turn complete, session switch, and app terminate.
 
 ---
 
-## Migration & Seed
+## Stream event → model mapping
 
-- **v1:** No migration framework; single SwiftData schema version.
-- **Seed:** No sample agent shipped; guided setup may offer blank template.
-- **Future:** If schema changes, use SwiftData `VersionedSchema` + lightweight migration.
+| Domain `StreamEvent` | Model mutation |
+|----------------------|----------------|
+| `agentMessageChunk(text)` | Append to current assistant `Message.content` |
+| `agentThoughtChunk(text)` | Append `Session.thoughtText` |
+| `toolCall(...)` | Insert/update `ToolCallRecord` |
+| `toolCallUpdate(...)` | Update matching record status/result |
+| `plan(items)` | Replace `Session.plan` |
+| `turnComplete` | `isStreaming=false`, status → `idle`, persist |
+| `error(message)` | status → `error` |
+
+Exact ACP/JSON field names are adapted in `GrokBridge` mappers; UI never parses raw grok JSON.
+
+---
+
+## Indexes / query patterns
+
+| Query | Implementation |
+|-------|----------------|
+| List sessions by recency | Read `index.json`, sort `updatedAt` desc |
+| Open session | Read `sessions/{id}.json` |
+| List agents | `InspectClient` + merge user dir |
+| Settings | UserDefaults keys |
+
+No full-text search in v1.
+
+---
+
+## Migration
+
+- `version` field on JSON documents.  
+- v1 only understands `version: 1`.  
+- Unknown future versions: show error “Session created by a newer app version” and skip load.

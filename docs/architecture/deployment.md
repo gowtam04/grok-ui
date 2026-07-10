@@ -1,121 +1,123 @@
 # Deployment & Infrastructure
 
-Budget Tier: **hobby**
+Budget Tier: **hobby / prototype** — every choice below is right-sized for $0 paid infrastructure.
 
 ## Hosting / Runtime
 
 | Item | Choice |
 |------|--------|
-| Runtime | Local macOS process — no server |
-| Distribution (v1) | Xcode `⌘R` run or Archive → `.app` on developer machine |
-| Minimum OS | macOS 14 Sonoma |
-| Architectures | `arm64` + `x86_64` (Universal binary via Xcode standard settings) |
+| Runtime | User’s Mac (local process) |
+| App form | `.app` produced by Xcode / `xcodebuild` |
+| Distribution (v1) | Developer builds and runs locally — not App Store, not notarized pipeline |
+| Network | Only child `grok` process talks to the internet |
+| Multi-tenant | N/A — single user, single machine |
 
-No cloud hosting. No containers. No edge functions.
+No servers, containers, or cloud hosting.
 
 ## Database
 
-| Store | Location | Purpose |
-|-------|----------|---------|
-| SwiftData | `~/Library/Application Support/GrokAgentManager/default.store` | Sessions, messages, tool events, plans |
-| UserDefaults | `~/Library/Preferences/<bundle-id>.plist` | App settings |
-| Grok sessions | `~/.grok/sessions/` | Authoritative grok state (read via ACP `session/load`) |
-| Agent files | `~/.grok/agents/*.md` | User-created agent profiles |
-
-No Postgres, SQLite (app-managed), Redis, or cloud DB.
+None. Session documents are JSON files; settings are UserDefaults.
 
 ## Background Jobs / Queues
 
-None. All work is:
-- Main-thread SwiftUI + `@MainActor` view models
-- `actor`-isolated `ACPClient` and `GrokProcessRunner` on background concurrency
-- `AsyncStream` for grok stdout lines
+None. Streaming is async tasks bound to the app process. No launchd agents for v1.
 
 ## Object Storage
 
-None. Local filesystem only.
+None. Optional local debug logs under Application Support.
 
 ## Caching
 
-| Cache | Strategy |
-|-------|----------|
-| Agent inventory | In-memory; refresh on Agents screen appear + after CRUD |
-| `grok inspect` response | TTL 30s in-memory (optional, v1.1) |
-| Auth state | In-memory; re-check on app foreground |
+- In-memory: last `GrokInspectSnapshot`, auth snapshot.  
+- On disk: session JSON is source of truth, not a cache.
 
 ## Observability
 
-| Item | v1 Choice |
-|------|-----------|
-| Logging | `os.Logger` per subsystem; optional debug file when `debugLogging` setting on |
-| Crash reporting | None (hobby tier) |
-| Analytics | None |
-| Grok debug | Pass `--debug-file` to grok subprocess when debug setting enabled |
-
-Log subsystems:
-- `com.grokagentmanager.grok` — subprocess spawn/exit
-- `com.grokagentmanager.acp` — JSON-RPC (redact no tokens — app doesn't handle tokens)
-- `com.grokagentmanager.ui` — navigation errors
+| Signal | v1 approach |
+|--------|-------------|
+| Logging | `os.Logger` + optional file log when Debug logging enabled |
+| Crash reporting | None (hobby) |
+| Analytics / telemetry | None (requirements: out of scope) |
+| Metrics | None |
 
 ## Secrets Management
 
-| Secret | Handling |
-|--------|----------|
-| Grok OAuth tokens | **Not in app** — `~/.grok/auth.json` managed by grok CLI |
-| API keys | **Not supported** — out of scope |
-| App secrets | None |
-
-App reads `auth.json` existence only; never parses or logs token contents.
-
-## Entitlements & Permissions
-
-```xml
-<!-- GrokAgentManager.entitlements (non-sandboxed dev build) -->
-<!-- No App Sandbox -->
-<!-- com.apple.security.cs.allow-unsigned-executable-memory: not needed -->
-```
-
-Required capabilities:
-- **Outgoing network** — inherited by grok child process (not app directly)
-- **User-selected folder access** — via `NSOpenPanel` for cwd picker (no entitlement needed for non-sandbox)
-- **Full disk read for ~/.grok/** — non-sandboxed app has user-level access
-
-**Hardened Runtime:** Disabled for local dev builds. Enable before notarized distribution.
+| Secret | Owner |
+|--------|-------|
+| Grok OAuth tokens | `grok` CLI (`~/.grok/auth.json`) — app never copies |
+| API keys | Not used |
+| App preferences | UserDefaults (non-secret) |
 
 ## Environments & CI/CD
 
-| Environment | Setup |
-|-------------|-------|
-| Local dev | Xcode 15+, grok CLI installed, `grok login` completed |
-| CI (optional v1.1) | `xcodebuild test -scheme GrokAgentManager` on macOS runner; mock grok binary for unit tests |
+| Environment | Purpose |
+|-------------|---------|
+| Local Debug | Xcode Run; Debug logging toggle |
+| Local Release | Optional Release configuration for perf smoke |
 
-No staging/production servers. "Production" = developer's signed `.app`.
+**CI (optional, not required for v1 launch bar):**
 
-## Build Commands
-
-```bash
-# Create project (Phase 1 — done by build-orchestrator)
-cd /Users/gowtam/Projects/grok-ui
-
-# Build
-xcodebuild -scheme GrokAgentManager -configuration Debug build
-
-# Test
-xcodebuild -scheme GrokAgentManager -destination 'platform=macOS' test
-
-# Run
-open ~/Library/Developer/Xcode/DerivedData/.../GrokAgentManager.app
+```text
+# Future: GitHub Actions macos-14
+# - xcodebuild test -scheme GrokAgentManager
 ```
 
-## Rough Monthly Cost Estimate
+Do not block v1 on CI. No staging/production servers.
 
-**$0 / month**
+## Build & toolchain
 
-| Item | Cost |
-|------|------|
-| Cloud hosting | $0 |
+| Item | Value |
+|------|-------|
+| Xcode | 15+ recommended (Swift 5.9 / macOS 14 SDK) |
+| **XcodeGen** | **Required** — installed on dev machine; `project.yml` → `xcodegen generate` |
+| SPM | Local packages under `Packages/*`, linked via XcodeGen `packages:` |
+| Signing | Personal team / local sign to run on dev Mac |
+| Notarization | Deferred |
+| Homebrew cask | Deferred |
+
+**Local setup:**
+
+```bash
+# once per clone (XcodeGen already installed here)
+xcodegen generate
+open GrokAgentManager.xcodeproj
+```
+
+## File system layout (runtime)
+
+```
+~/Library/Application Support/GrokAgentManager/
+  sessions/index.json
+  sessions/{uuid}.json
+  logs/app.log          # only if debug logging on
+
+~/.grok/
+  auth.json             # read-only status
+  agents/*.md           # user agent CRUD
+  bin/grok              # common install path
+
+<project>/.grok/agents/ # read-only project agents
+```
+
+## Rough monthly cost estimate
+
+**$0**
+
+| Cost center | Monthly |
+|-------------|---------|
+| Hosting | $0 |
 | Database | $0 |
-| Grok subscription | User's existing X/Grok subscription (not app infrastructure) |
-| Apple Developer Program | $0 for local dev; $99/yr if signing/notarizing later |
+| CI | $0 (local only; GH free tier optional later) |
+| Third-party SaaS | $0 |
+| Certificates | $0 (personal team) |
 
-Fits hobby tier. No revision needed.
+Fits hobby tier. If tier upgrades to startup later: add GH Actions (~$0–20) and Developer ID notarization (Apple Program ~$99/year) — out of scope for this blueprint’s v1 plan.
+
+## Operational runbook (minimal)
+
+1. **Install grok** — user installs CLI per x.ai docs.  
+2. **Open project in Xcode** — resolve packages, Run.  
+3. **First launch** — setup wizard: path, login, default folder.  
+4. **Failure: grok not found** — Settings → set path.  
+5. **Failure: auth** — Settings → Sign in (`grok login`).  
+6. **Reset app data** — delete Application Support folder; UserDefaults reset via defaults delete.

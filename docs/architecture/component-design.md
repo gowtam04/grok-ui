@@ -1,380 +1,292 @@
 # Component Design
 
-Strict file ownership — each file is owned by exactly one implementation phase (see `implementation-plan.md`).
+Mode: PM · Topology: modular monolith (SPM packages + app)
+
+Design rule: **two `/build-orchestrator` workers must never need the same file.** Packages expose small public surfaces; app owns UI only.
 
 ---
 
-## Layer 1: App Entry & Shell
+## Dependency Graph
 
-### `GrokAgentManagerApp.swift`
-- **Responsibility:** App lifecycle, SwiftData container injection, initial auth check.
-- **Interface:** `@main struct GrokAgentManagerApp: App`
-- **Dependencies:** `PersistenceController`, `AppState`
-- **Owner:** Phase 1
+```
+GrokAgentManager (app)
+    ├── GrokDomain
+    ├── GrokBridge        → GrokDomain
+    ├── GrokStorage       → GrokDomain
+    └── GrokAgentFiles    → GrokDomain
+         └── (Yams)
 
-### `AppState` (`App/AppState.swift`)
-- **Responsibility:** Global navigation selection, auth state mirror, onboarding flag.
-- **Interface:**
-  ```swift
-  @Observable final class AppState {
-      var selectedSidebarItem: SidebarItem  // sessions, agents, settings
-      var authState: AuthState
-      var showOnboarding: Bool
-  }
-  ```
-- **Dependencies:** `GrokAuthService`, `SettingsStore`
-- **Owner:** Phase 1
-
-### `MainWindowView` (`UI/Shell/MainWindowView.swift`)
-- **Responsibility:** Three-column `NavigationSplitView` — sidebar, content, activity panel.
-- **Dependencies:** `AppState`, `SessionCoordinator`, feature views
-- **Owner:** Phase 1
-
-### `SidebarView` (`UI/Shell/SidebarView.swift`)
-- **Responsibility:** Sessions list + nav to Agents/Settings; New Session button.
-- **Dependencies:** `SessionStore`, `SessionCoordinator`
-- **Owner:** Phase 4
+GrokBridge must not import GrokStorage or GrokAgentFiles.
+GrokStorage must not import GrokBridge.
+UI may import all packages; packages must not import UI.
+```
 
 ---
 
-## Layer 2: Grok Integration (critical seam)
+## 1. `GrokDomain`
 
-### `GrokPathResolver` (`Services/Grok/GrokPathResolver.swift`)
-- **Responsibility:** Resolve and validate grok binary path per detection order in requirements.
-- **Interface:**
-  ```swift
-  struct GrokPathResolver {
-      func resolve(configuredPath: String?) -> URL?
-      func validate(at url: URL) async throws -> String  // returns version string
-      func detectDefault() -> URL?
-  }
-  ```
-- **Dependencies:** `FileManager`, optional login-shell `which`
-- **Owner:** Phase 2
+**Responsibility:** Pure domain types and rules with zero I/O.
 
-### `GrokProcessRunner` (`Services/Grok/GrokProcessRunner.swift`)
-- **Responsibility:** Spawn one-shot grok commands (`login`, `logout`, `inspect`, `models`, `-p`).
-- **Interface:**
-  ```swift
-  actor GrokProcessRunner {
-      init(grokURL: URL, debugLogging: Bool)
-      func run(arguments: [String], cwd: URL?) async throws -> ProcessResult
-      func runStreaming(arguments: [String], cwd: URL?) -> AsyncThrowingStream<String, Error>
-  }
-  struct ProcessResult { let exitCode: Int32; let stdout: String; let stderr: String }
-  ```
-- **Dependencies:** `Process`, `Pipe`
-- **Owner:** Phase 2
+**Location:** `Packages/GrokDomain/`
 
-### `SessionTransport` protocol (`Services/Session/SessionTransport.swift`)
-- **Responsibility:** Abstract ACP vs headless behind one streaming interface.
-- **Interface:**
-  ```swift
-  protocol SessionTransport: AnyObject {
-      var grokSessionId: String? { get }
-      func connect() async throws
-      func createSession(cwd: URL, agentName: String?, model: String) async throws -> String
-      func loadSession(grokSessionId: String, cwd: URL) async throws
-      func sendPrompt(_ text: String) async throws
-      var events: AsyncStream<StreamEvent> { get }
-      func disconnect()
-  }
-  ```
-- **Owner:** Phase 3
+**Public surface:**
 
-### `ACPClient` (`Services/ACP/ACPClient.swift`)
-- **Responsibility:** JSON-RPC 2.0 over stdio; request/response correlation; notification dispatch.
-- **Interface:**
-  ```swift
-  actor ACPClient {
-      init(process: Process)
-      func initialize() async throws -> InitializeResult
-      func request<T: Decodable>(method: String, params: Encodable) async throws -> T
-      func sendPrompt(sessionId: String, text: String) async throws
-      var notifications: AsyncStream<ACPNotification> { get }
-      func shutdown()
-  }
-  ```
-- **Key RPC methods:**
-  - `initialize` — `{ protocolVersion: 1, clientCapabilities: { fs: { readTextFile, writeTextFile }, terminal: true } }`
-  - `session/new` — `{ cwd, mcpServers: [], _meta: { agentProfile?: String } }`
-  - `session/load` — `{ sessionId, cwd, mcpServers: [] }`
-  - `session/prompt` — `{ sessionId, prompt: [{ type: "text", text }] }`
-- **Notifications:** `session/update` → map `update.sessionUpdate` to `StreamEvent`
-- **Owner:** Phase 5
+- Models: `Session`, `Message`, `ToolCallRecord`, `PlanSnapshot`, `AgentProfile`, `AppSettings`, enums  
+- `StreamEvent` — transport-agnostic UI events  
+- `SessionStateMachine` — valid transitions (`draft`→`streaming`→`idle`, etc.)  
+- Validators: `AgentNameValidator`, `SessionTitleValidator`  
+- Errors: `DomainError` (validation only)
 
-### `ACPTransport` (`Services/ACP/ACPTransport.swift`)
-- **Responsibility:** Implements `SessionTransport` using long-lived `grok agent stdio` process.
-- **Spawn args:** `[grokURL, "agent", "--always-approve"? , "--model", model?, "stdio"]`
-- **Owner:** Phase 5
+**Dependencies:** None (Foundation only).
 
-### `HeadlessGrokClient` + `HeadlessTransport` (`Services/Headless/`)
-- **Responsibility:** One-shot `grok -p` with `--output-format streaming-json`.
-- **Streaming JSON events:**
-  ```json
-  {"type":"text","data":"chunk"}
-  {"type":"thought","data":"chunk"}
-  {"type":"end"}
-  ```
-- **Maps to:** `messageChunk`, `thoughtChunk`, `turnComplete`
-- **Spawn args:** `["-p", prompt, "--cwd", cwd, "--output-format", "streaming-json", "--agent", name?, "--model", model, "--always-approve"?]`
-- **Owner:** Phase 3
-
-### `StreamingJSONParser` (`Services/Headless/StreamingJSONParser.swift`)
-- **Responsibility:** Line-delimited JSON parse for headless mode.
-- **Owner:** Phase 3
-
-### `ACPPermissionHandler` (`Services/ACP/ACPPermissionHandler.swift`)
-- **Responsibility:** When auto-approve off, respond to grok permission request notifications.
-- **Interface:** `func handle(_ request: PermissionRequest) async -> PermissionOutcome`
-- **Owner:** Phase 6 (stub in Phase 5)
+**Ownership:** Domain package files only; no Process, no SwiftUI.
 
 ---
 
-## Layer 3: Domain Services
+## 2. `GrokBridge`
 
-### `SessionCoordinator` (`Services/Session/SessionCoordinator.swift`)
-- **Responsibility:** Owns active `SessionTransport`; orchestrates prompt send, event fan-out to SwiftData + view models.
-- **Interface:**
-  ```swift
-  @Observable final class SessionCoordinator {
-      var activeSession: ChatSession?
-      var liveToolEvents: [ToolCallEvent] = []
-      var liveThought: String = ""
-      var livePlan: [PlanEntry] = []
-      func selectSession(_ session: ChatSession) async
-      func sendMessage(_ text: String) async throws
-      func createNewSession(cwd: URL, agent: String?, model: String) async throws
-  }
-  ```
-- **Event routing:**
-  - `messageChunk` → append to current `ChatMessage` + `ChatViewModel`
-  - `thoughtChunk` → `liveThought`
-  - `toolCall` / `toolCallUpdate` → `ToolCallEvent` in SwiftData + `liveToolEvents`
-  - `plan` → replace `PlanEntry` rows
-  - `turnComplete` → persist, set `runtimeState = .idle`
-- **Owner:** Phase 5 (bootstrap in Phase 3 with headless only)
+**Responsibility:** Thin integration with the local `grok` binary — process lifecycle, ACP, fallback streaming, auth check, inspect.
 
-### `SessionStore` (`Core/Persistence/SessionStore.swift`)
-- **Responsibility:** SwiftData CRUD for sessions and messages.
-- **Interface:**
-  ```swift
-  @MainActor final class SessionStore {
-      func fetchAll() throws -> [ChatSession]
-      func save() throws
-      func delete(_ session: ChatSession) throws
-      func appendMessage(to session: ChatSession, role: MessageRole, content: String) -> ChatMessage
-  }
-  ```
-- **Owner:** Phase 4
+**Location:** `Packages/GrokBridge/`
 
-### `PersistenceController` (`Core/Persistence/PersistenceController.swift`)
-- **Responsibility:** SwiftData `ModelContainer` setup.
-- **Owner:** Phase 4
+### 2.1 `GrokBinaryResolver`
 
-### `GrokAuthService` (`Services/Grok/GrokAuthService.swift`)
-- **Responsibility:** Auth check, login/logout subprocess orchestration.
-- **Interface:**
-  ```swift
-  actor GrokAuthService {
-      func checkAuth() async -> AuthState
-      func login() async throws
-      func logout() async throws
-  }
-  ```
-- **Check strategy:** `auth.json` exists AND `grok models` exits 0.
-- **Owner:** Phase 8
+- Detection order per requirements (settings path → `~/.grok/bin/grok` → `/usr/local/bin/grok` → `/opt/homebrew/bin/grok` → login shell `which`).  
+- `validate(path) async throws -> GrokVersion` via `grok --version`.
 
-### `GrokInspectService` (`Services/Grok/GrokInspectService.swift`)
-- **Responsibility:** Run `grok inspect --json` for agent inventory.
-- **Interface:** `func fetchAgents(cwd: URL?) async throws -> [AgentProfile]`
-- **Owner:** Phase 7
+### 2.2 `ProcessRunner`
 
-### `AgentStore` (`Services/Agent/AgentStore.swift`)
-- **Responsibility:** CRUD for `~/.grok/agents/*.md`; delegates inventory to `GrokInspectService`.
-- **Interface:**
-  ```swift
-  final class AgentStore {
-      func listAgents(cwd: URL?) async throws -> [AgentProfile]
-      func loadForEdit(name: String) throws -> AgentFileDocument
-      func save(_ doc: AgentFileDocument) throws
-      func delete(name: String) throws
-      func duplicate(name: String) throws -> AgentFileDocument
-  }
-  ```
-- **Owner:** Phase 7
+- Spawns `Process` with explicit executable URL (never rely on PATH alone).  
+- Provides `AsyncThrowingStream<ProcessEvent, Error>` for stdout/stderr lines.  
+- stdin writer actor.  
+- Termination handling; kill on cancel.
 
-### `AgentFileParser` / `AgentValidator` (`Services/Agent/`)
-- **Responsibility:** YAML frontmatter parse/serialize (Yams); validation rules.
-- **Owner:** Phase 7
+### 2.3 `ACPClient`
 
-### `SettingsStore` (`Core/Settings/SettingsStore.swift`)
-- **Responsibility:** `UserDefaults` wrapper for `AppSettings`.
-- **Owner:** Phase 2
+- Long-lived `grok agent stdio` (+ flags: cwd, always-approve, model as applicable).  
+- JSON-RPC 2.0: requests with id; notifications without.  
+- Methods used in v1:
+  - `initialize`
+  - `session/new` (params: `cwd`, `_meta.agentProfile?`, …)
+  - `session/prompt` (user content blocks)
+- Handles `session/update` notifications → `StreamEvent`.  
+- Maps tool approval: when auto-approve off, surface permission requests if grok emits them (wire-compatible extension point).
 
----
+### 2.4 `StreamingJSONFallbackClient`
 
-## Layer 4: Feature UI
+- One-shot or sequential: `grok -p "…" --output-format streaming-json --cwd … --agent …`.  
+- Parses NDJSON events → same `StreamEvent` stream.  
+- Used when ACP fails or preference disables ACP.
 
-| Component | ViewModel | Owner Phase |
-|-----------|-----------|-------------|
-| `ChatView` + `ChatInputView` + `MessageListView` | `ChatViewModel` | Phase 3 (basic), Phase 5 (streaming polish) |
-| `ActivityPanelView` + subviews | reads `SessionCoordinator` | Phase 6 |
-| `SessionListView` | — | Phase 4 |
-| `AgentsGridView` + `AgentEditorView` | `AgentsViewModel` | Phase 7 |
-| `SettingsView` | `SettingsViewModel` | Phase 8 |
-| `OnboardingView` (multi-step) | `OnboardingViewModel` | Phase 8 |
+### 2.5 `SessionRuntime` (facade)
 
-### `ChatViewModel` (`Features/Chat/ChatViewModel.swift`)
+**This is the main API the app uses for chat.**
+
 ```swift
-@Observable final class ChatViewModel {
-    var inputText: String = ""
-    var messages: [ChatMessage] = []
-    var canSend: Bool { !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isStreaming }
-    var isStreaming: Bool = false
-    var banner: ChatBanner?  // auth, grok missing, error
-    func send() async
+public protocol SessionRuntimeProtocol: AnyObject {
+    var events: AsyncStream<StreamEvent> { get }
+    var isBusy: Bool { get }
+
+    func start(config: SessionLaunchConfig) async throws
+    func send(prompt: String) async throws
+    func stop() async
+    func restart(config: SessionLaunchConfig) async throws
+}
+
+public struct SessionLaunchConfig: Sendable {
+    public var grokPath: String
+    public var cwd: String
+    public var agentName: String?
+    public var model: String?
+    public var autoApproveTools: Bool
+    public var preferACP: Bool
 }
 ```
 
-### UI Components (`UI/Components/`)
-- `FolderPickerField` — `NSOpenPanel` wrapper
-- `AgentPicker` — searchable menu from `AgentStore`
-- `StatusBanner` — auth/error CTAs
-- `MarkdownText` — lightweight markdown → `Text`/`AttributedString`
+**Rules:**
 
----
+- At most one active runtime process globally (enforced by app-level `AppSessionCoordinator`).  
+- On ACP init failure with `preferACP == true`, automatically try fallback once and emit a non-fatal warning event.
 
-## Complete File Tree
+### 2.6 `AuthService`
 
-```
-GrokAgentManager/
-├── GrokAgentManager.xcodeproj
-├── Package.swift                          # SPM: Yams dependency (or Xcode SPM)
-├── GrokAgentManager/
-│   ├── GrokAgentManagerApp.swift
-│   ├── App/
-│   │   └── AppState.swift
-│   ├── Core/
-│   │   ├── Models/
-│   │   │   ├── ChatSession.swift          # @Model
-│   │   │   ├── ChatMessage.swift
-│   │   │   ├── ToolCallEvent.swift
-│   │   │   ├── PlanEntry.swift
-│   │   │   ├── Enums.swift
-│   │   │   ├── AgentProfile.swift
-│   │   │   ├── StreamEvent.swift
-│   │   │   └── InspectModels.swift
-│   │   ├── Persistence/
-│   │   │   ├── PersistenceController.swift
-│   │   │   └── SessionStore.swift
-│   │   └── Settings/
-│   │       ├── AppSettings.swift
-│   │       └── SettingsStore.swift
-│   ├── Services/
-│   │   ├── Grok/
-│   │   │   ├── GrokPathResolver.swift
-│   │   │   ├── GrokProcessRunner.swift
-│   │   │   ├── GrokAuthService.swift
-│   │   │   └── GrokInspectService.swift
-│   │   ├── ACP/
-│   │   │   ├── ACPMessage.swift
-│   │   │   ├── ACPClient.swift
-│   │   │   ├── ACPTransport.swift
-│   │   │   ├── ACPStreamParser.swift
-│   │   │   └── ACPPermissionHandler.swift
-│   │   ├── Headless/
-│   │   │   ├── HeadlessGrokClient.swift
-│   │   │   ├── HeadlessTransport.swift
-│   │   │   └── StreamingJSONParser.swift
-│   │   ├── Session/
-│   │   │   ├── SessionTransport.swift
-│   │   │   ├── SessionCoordinator.swift
-│   │   │   └── SessionRuntime.swift
-│   │   └── Agent/
-│   │       ├── AgentStore.swift
-│   │       ├── AgentFileParser.swift
-│   │       └── AgentValidator.swift
-│   ├── Features/
-│   │   ├── Chat/
-│   │   │   ├── ChatView.swift
-│   │   │   ├── ChatViewModel.swift
-│   │   │   ├── MessageListView.swift
-│   │   │   ├── MessageBubbleView.swift
-│   │   │   └── ChatInputView.swift
-│   │   ├── ActivityPanel/
-│   │   │   ├── ActivityPanelView.swift
-│   │   │   ├── ToolCallLogView.swift
-│   │   │   ├── ThinkingStreamView.swift
-│   │   │   └── PlanChecklistView.swift
-│   │   ├── Sessions/
-│   │   │   ├── SessionListView.swift
-│   │   │   └── SessionRowView.swift
-│   │   ├── Agents/
-│   │   │   ├── AgentsGridView.swift
-│   │   │   ├── AgentCardView.swift
-│   │   │   ├── AgentEditorView.swift
-│   │   │   └── AgentsViewModel.swift
-│   │   ├── Settings/
-│   │   │   ├── SettingsView.swift
-│   │   │   └── SettingsViewModel.swift
-│   │   └── Onboarding/
-│   │       ├── OnboardingView.swift
-│   │       └── OnboardingStepViews.swift
-│   ├── UI/
-│   │   ├── Shell/
-│   │   │   ├── MainWindowView.swift
-│   │   │   ├── SidebarView.swift
-│   │   │   └── ContentRouterView.swift
-│   │   ├── Components/
-│   │   │   ├── FolderPickerField.swift
-│   │   │   ├── AgentPicker.swift
-│   │   │   ├── StatusBanner.swift
-│   │   │   └── MarkdownText.swift
-│   │   └── Theme/
-│   │       ├── AppColors.swift
-│   │       └── AppTypography.swift
-│   └── Resources/
-│       ├── Assets.xcassets
-│       └── Info.plist
-└── GrokAgentManagerTests/
-    ├── GrokPathResolverTests.swift
-    ├── StreamingJSONParserTests.swift
-    ├── ACPMessageTests.swift
-    ├── AgentFileParserTests.swift
-    └── AgentValidatorTests.swift
-```
-
----
-
-## ACP Message Shapes (reference for implementer)
-
-### Request envelope
-```json
-{"jsonrpc":"2.0","id":1,"method":"session/new","params":{"cwd":"/path","mcpServers":[],"_meta":{"agentProfile":"my-agent"}}}
-```
-
-### `session/update` notification
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "session/update",
-  "params": {
-    "sessionId": "uuid",
-    "update": {
-      "sessionUpdate": "tool_call",
-      "tool": "Read",
-      "title": "Reading file",
-      "status": "pending",
-      "arguments": {}
-    }
-  }
+```swift
+public protocol AuthServiceProtocol {
+    func check() async -> AuthSnapshot
+    func login() async throws   // runs `grok login`
+    func logout() async throws  // runs `grok logout`
 }
 ```
 
-### Prompt response (turn end)
-```json
-{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}
+### 2.7 `InspectClient`
+
+```swift
+public protocol InspectClientProtocol {
+    func inspect(cwd: String?) async throws -> GrokInspectSnapshot
+}
+// GrokInspectSnapshot: agents, models, auth hints as available from JSON
 ```
 
-Implementer should capture real stdout fixtures during Phase 5 integration tests against live `grok agent stdio`.
+**Dependencies:** `GrokDomain`, Foundation.
+
+---
+
+## 3. `GrokStorage`
+
+**Responsibility:** Persist sessions and expose preferences.
+
+**Location:** `Packages/GrokStorage/`
+
+### 3.1 `SessionStore`
+
+```swift
+public protocol SessionStoreProtocol {
+    func list() async throws -> [SessionSummary]
+    func load(id: UUID) async throws -> Session
+    func save(_ session: Session) async throws
+    func delete(id: UUID) async throws
+    func rename(id: UUID, title: String) async throws
+}
+```
+
+- Paths under `~/Library/Application Support/GrokAgentManager/sessions/`.  
+- Atomic writes; index maintenance.
+
+### 3.2 `PreferencesStore`
+
+```swift
+public protocol PreferencesStoreProtocol {
+    var settings: AppSettings { get set }
+    func bindable stream or publisher optional
+}
+```
+
+- Backed by `UserDefaults`.
+
+### 3.3 `DebugLogWriter` (optional)
+
+- When `debugLogging`, append grok stderr/stdout to `logs/`.
+
+**Dependencies:** `GrokDomain`, Foundation.
+
+---
+
+## 4. `GrokAgentFiles`
+
+**Responsibility:** User agent markdown CRUD + merge with inspect inventory.
+
+**Location:** `Packages/GrokAgentFiles/`
+
+```swift
+public protocol AgentRepositoryProtocol {
+    func listMerged(inspect: GrokInspectSnapshot?, projectCwd: String?) async throws -> [AgentProfile]
+    func loadUserAgent(name: String) async throws -> AgentProfile
+    func saveUserAgent(_ profile: AgentProfile) async throws
+    func deleteUserAgent(name: String) async throws
+    func duplicateUserAgent(name: String, newName: String) async throws -> AgentProfile
+}
+```
+
+- Uses Yams for frontmatter.  
+- Write path only under `~/.grok/agents/`.  
+- Preserve unknown frontmatter keys on round-trip.
+
+**Dependencies:** `GrokDomain`, Yams, Foundation.
+
+---
+
+## 5. App target — `GrokAgentManager`
+
+**Responsibility:** SwiftUI shell, navigation, view models, composition root, user interaction.
+
+**Location:** `Apps/GrokAgentManager/` (or `GrokAgentManager/` at repo root — see implementation-plan file tree)
+
+### 5.1 Composition root
+
+`AppEnvironment` / `AppServices` constructed at launch:
+
+- Builds `GrokBinaryResolver`, `AuthService`, `InspectClient`, `SessionRuntime`, `SessionStore`, `PreferencesStore`, `AgentRepository`.  
+- Injected via SwiftUI `Environment` or a single `@Observable` `AppModel`.
+
+### 5.2 Coordinators / models
+
+| Type | Role |
+|------|------|
+| `AppModel` | Auth status, settings, selected sidebar destination, global banners |
+| `SessionListModel` | Load/index sessions, create/delete/rename |
+| `ChatSessionModel` | Active session UI state, send/stop, bind to `SessionRuntime` + persist |
+| `ActivityPanelModel` | Tool/thought/plan derived from events |
+| `AgentsModel` | Inventory list, filter, CRUD navigation |
+| `AgentEditorModel` | Form validation + save |
+| `SettingsModel` | Path test, login/logout, toggles |
+| `SetupWizardModel` | First-run steps |
+
+### 5.3 Views (screens)
+
+| View | Notes |
+|------|-------|
+| `RootView` | `NavigationSplitView` — sidebar + detail; right panel as third column or trailing `HSplit` |
+| `SidebarView` | Sessions / Agents / Settings destinations + session list |
+| `ChatView` | Transcript + floating composer + context bar |
+| `ActivityPanelView` | Tools, thinking, plan |
+| `AgentsGridView` | Cards |
+| `AgentEditorView` | Form + markdown body |
+| `SettingsView` | Grouped form |
+| `SetupWizardView` | Sheet or full-window first run |
+| `BannerView` / `ToastOverlay` | Auth and runtime errors |
+
+### 5.4 UI process rules
+
+- Send disabled while `streaming` or whitespace-only.  
+- Lazy start runtime on first send for resumed sessions.  
+- Switching selected session: `stop()` previous runtime, load other, clear panel.  
+- Markdown render assistant messages; monospaced for tool details.
+
+**Dependencies:** All packages; SwiftUI; AppKit only for `NSOpenPanel` folder pickers if needed.
+
+---
+
+## Cross-cutting patterns (PM defaults)
+
+| Concern | Pattern |
+|---------|---------|
+| Concurrency | `async/await`; process I/O on background; UI updates on `MainActor` |
+| Errors | Map to `UserFacingError` with recovery action (Settings, Sign in, Restart) |
+| Logging | `os.Logger` subsystem `GrokAgentManager`; secrets redacted |
+| Cancellation | `Task` cancel on session switch; terminate child process |
+| Testing | Package unit tests with fake `Process` / fixture JSON; no UI tests required for v1 bar |
+
+---
+
+## Interface detail: `StreamEvent`
+
+```swift
+public enum StreamEvent: Sendable, Equatable {
+    case agentMessageChunk(String)
+    case agentThoughtChunk(String)
+    case toolCall(ToolCallRecord)
+    case toolCallUpdate(ToolCallRecord)
+    case plan(PlanSnapshot)
+    case turnStarted
+    case turnComplete
+    case permissionRequest(PermissionRequest) // when auto-approve off
+    case transport(TransportKind)             // which transport bound
+    case warning(String)                      // e.g. fell back to streaming-json
+    case failed(String)
+}
+```
+
+UI and persistence depend only on this enum — never on raw ACP payloads.
+
+---
+
+## File ownership summary (for orchestrator)
+
+| Owner package | May edit |
+|---------------|----------|
+| GrokDomain | `Packages/GrokDomain/**` |
+| GrokBridge | `Packages/GrokBridge/**` |
+| GrokStorage | `Packages/GrokStorage/**` |
+| GrokAgentFiles | `Packages/GrokAgentFiles/**` |
+| App UI | `Apps/GrokAgentManager/**` |
+| Scaffold | `project.yml` (XcodeGen), generated `GrokAgentManager.xcodeproj`, package shells, README |
