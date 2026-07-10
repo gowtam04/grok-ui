@@ -1,0 +1,7 @@
+{"type":"thought","data":"The"}
+{"type":"thought","data":" user"}
+{"type":"thought","data":" greets"}
+{"type":"text","data":"Hel"}
+{"type":"text","data":"lo"}
+{"type":"text","data":"!"}
+{"type":"end","stopReason":"EndTurn","sessionId":"sess-2","requestId":"req-2"}

@@ -1,0 +1,8 @@
+
+   
+{"type":"text","data":"a"}
+not-json
+{"type":"text"}
+{"type":"thought","data":"b"}
+{"foo":"bar"}
+{"type":"end","stopReason":"MaxTokens","sessionId":"s","requestId":"r"}

@@ -1,0 +1,108 @@
+{
+  "grokVersion": "0.2.93",
+  "channel": "unknown",
+  "cwd": "/tmp/sample-project",
+  "projectRoot": "/tmp/sample-project/",
+  "projectTrusted": true,
+  "bridgeTrusted": true,
+  "projectInstructions": [],
+  "permissions": {
+    "sources": [],
+    "loaded": 0,
+    "skipped": [],
+    "mcpServerAllowlist": [],
+    "marketplaceAllowlist": [],
+    "managedSettingsPath": "/Library/Application Support/ClaudeCode/managed-settings.json",
+    "managedSettingsExists": false,
+    "managedSettingsActive": false
+  },
+  "loginPolicy": {
+    "disableApiKeyAuth": null,
+    "forceLoginTeamUuid": null,
+    "apiKeyAuthDisabled": false
+  },
+  "hooks": [],
+  "skills": [
+    {
+      "name": "build-orchestrator",
+      "description": "Act as the parent coordinator for a Grok subagent team.",
+      "source": {
+        "type": "user",
+        "path": "/Users/me/.grok/skills/build-orchestrator/SKILL.md"
+      },
+      "userInvocable": true
+    },
+    {
+      "name": "code-review",
+      "description": "Run a maintainability review.",
+      "source": {
+        "type": "user",
+        "path": "/Users/me/.grok/skills/code-review/SKILL.md"
+      },
+      "userInvocable": true
+    }
+  ],
+  "agents": [
+    {
+      "name": "general-purpose",
+      "description": "General-purpose agent for researching complex questions.",
+      "source": {
+        "type": "builtin"
+      }
+    },
+    {
+      "name": "explore",
+      "description": "Fast agent specialized for exploring codebases.",
+      "source": {
+        "type": "builtin"
+      }
+    },
+    {
+      "name": "plan",
+      "description": "Software architect agent for designing implementation plans.",
+      "source": {
+        "type": "builtin"
+      }
+    },
+    {
+      "name": "feature-dev:code-reviewer",
+      "description": "Reviews code for bugs and quality issues.",
+      "source": {
+        "type": "plugin",
+        "plugin_name": "feature-dev",
+        "path": "/Users/me/.claude/plugins/feature-dev/agents/code-reviewer.md"
+      }
+    },
+    {
+      "name": "my-code-reviewer",
+      "description": "User agent for reviews",
+      "source": {
+        "type": "user",
+        "path": "/Users/me/.grok/agents/my-code-reviewer.md"
+      }
+    },
+    {
+      "name": "project-helper",
+      "description": "Project-scoped agent",
+      "source": {
+        "type": "project",
+        "path": "/tmp/sample-project/.grok/agents/project-helper.md"
+      }
+    }
+  ],
+  "plugins": [],
+  "marketplaces": [],
+  "mcpServers": [],
+  "lspServers": [],
+  "configSources": {
+    "layers": [
+      {
+        "role": "user",
+        "path": "/Users/me/.grok/config.toml"
+      }
+    ]
+  },
+  "externalCompat": {
+    "cells": []
+  }
+}

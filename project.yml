@@ -1,0 +1,66 @@
+name: GrokAgentManager
+options:
+  bundleIdPrefix: com.xai
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+packages:
+  GrokDomain:
+    path: Packages/GrokDomain
+  GrokBridge:
+    path: Packages/GrokBridge
+  GrokStorage:
+    path: Packages/GrokStorage
+  GrokAgentFiles:
+    path: Packages/GrokAgentFiles
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+targets:
+  GrokAgentManager:
+    type: application
+    platform: macOS
+    sources:
+      - path: Apps/GrokAgentManager
+        type: group
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xai.GrokAgentManager
+        PRODUCT_NAME: GrokAgentManager
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Grok Agent Manager
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        INFOPLIST_KEY_NSHumanReadableCopyright: Copyright © xAI
+        CODE_SIGN_ENTITLEMENTS: Apps/GrokAgentManager/GrokAgentManager.entitlements
+        # Non-sandboxed per architecture (ADR / requirements)
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        COMBINE_HIDPI_IMAGES: YES
+        SWIFT_VERSION: "5.9"
+        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.1.0"
+    dependencies:
+      - package: GrokDomain
+        product: GrokDomain
+      - package: GrokBridge
+        product: GrokBridge
+      - package: GrokStorage
+        product: GrokStorage
+      - package: GrokAgentFiles
+        product: GrokAgentFiles
+schemes:
+  GrokAgentManager:
+    build:
+      targets:
+        GrokAgentManager: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

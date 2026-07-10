@@ -1,0 +1,6 @@
+{"type":"thought","data":"plan"}
+{"type":"tool_call","id":"tc1","name":"bash"}
+{"type":"text","data":"ok"}
+{"type":"status","data":"running"}
+{"type":"end","stopReason":"EndTurn","sessionId":"sess-3","requestId":"req-3"}
+{"type":"custom_future","payload":true}

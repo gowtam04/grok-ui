@@ -1,0 +1,19 @@
+{"type":"thought","data":"The"}
+{"type":"thought","data":" user"}
+{"type":"thought","data":" wants"}
+{"type":"thought","data":" a"}
+{"type":"thought","data":" simple"}
+{"type":"thought","data":" one"}
+{"type":"thought","data":"-"}
+{"type":"thought","data":"word"}
+{"type":"thought","data":" greeting"}
+{"type":"thought","data":"."}
+{"type":"thought","data":"Simple"}
+{"type":"thought","data":" response"}
+{"type":"thought","data":" -"}
+{"type":"thought","data":" one"}
+{"type":"thought","data":" word"}
+{"type":"thought","data":" hi"}
+{"type":"thought","data":"."}
+{"type":"text","data":"Hi"}
+{"type":"end","stopReason":"EndTurn","sessionId":"019f49bb-b96d-7b52-8bfc-83ad2dfe0fd1","requestId":"1f65d528-9296-456f-83f0-5a49bb5ff440"}

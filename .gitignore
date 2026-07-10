@@ -1,0 +1,71 @@
+# Xcode user data
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+
+# Xcode build / derived data
+DerivedData/
+build/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# SPM
+.build/
+.swiftpm/
+Package.resolved
+**/Packages/**/.build/
+**/Packages/**/.swiftpm/
+
+# CocoaPods / Carthage (not used, ignore if present)
+Pods/
+Carthage/Build/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# IDEs / editors
+.idea/
+*.swp
+*~
+.vscode/
+*.code-workspace
+
+# Playgrounds
+timeline.xctimeline
+playground.xcworkspace
+
+# Fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+
+# Archives / exports
+*.xcarchive
+ExportOptions.plist
+
+# Env / secrets
+.env
+.env.*
+*.pem
+*.p12
+*.mobileprovision
+
+# Coverage
+*.gcno
+*.gcda
+coverage/
+*.profdata
+*.profraw
+
+# Logs
+*.log

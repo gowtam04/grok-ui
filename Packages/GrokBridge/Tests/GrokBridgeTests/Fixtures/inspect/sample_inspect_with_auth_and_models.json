@@ -1,0 +1,20 @@
+{
+  "grokVersion": "0.2.93",
+  "cwd": "/tmp/sample-project",
+  "agents": [
+    {
+      "name": "general-purpose",
+      "description": "General purpose",
+      "source": { "type": "builtin" }
+    }
+  ],
+  "models": [
+    { "id": "grok-4.5", "default": true },
+    { "id": "grok-composer-2.5-fast" }
+  ],
+  "auth": {
+    "authenticated": true,
+    "email": "user@example.com"
+  },
+  "skills": []
+}
